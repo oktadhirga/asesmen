@@ -417,7 +417,7 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
     it("harus dapat mengambil daftar unit kerja terpaginasi via listUnitKerja", async () => {
       const res = await SimpegService.listUnitKerja({ search: "PENDIDIKAN" });
       expect(res.total).toBeGreaterThanOrEqual(1);
-      expect(res.data[0].nama).toContain("PENDIDIKAN");
+      expect(res.data[0]!.nama).toContain("PENDIDIKAN");
     });
 
     it("harus menyediakan REST API GET /api/simpeg/unit-kerja untuk admin", async () => {
