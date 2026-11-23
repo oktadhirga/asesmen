@@ -2,9 +2,21 @@
   import { onMount } from "svelte";
   import { page } from "$app/state";
   import { ApiClient } from "../../../lib/api/client";
-  import { Card, Badge, Button, Input, Modal, Alert } from "../../../lib/components/ui";
+  import {
+    Card,
+    Badge,
+    Button,
+    Input,
+    Modal,
+    Alert,
+  } from "../../../lib/components/ui";
   import { auth } from "../../../lib/stores/auth.svelte";
-  import type { User, Role, JenjangJabatan, MasterJabatan } from "../../../lib/types";
+  import type {
+    User,
+    Role,
+    JenjangJabatan,
+    MasterJabatan,
+  } from "../../../lib/types";
 
   let users = $state<User[]>([]);
   let isLoading = $state(true);
@@ -23,25 +35,85 @@
   const pageSize = 10;
 
   // Master 14 Jenjang Jabatan
-  const DEFAULT_JENJANG_LIST: { kode: string; nama: string; kelompok: string }[] = [
+  const DEFAULT_JENJANG_LIST: {
+    kode: string;
+    nama: string;
+    kelompok: string;
+  }[] = [
     // JPT
-    { kode: "JPT_UTAMA", nama: "JPT Utama", kelompok: "Jabatan Pimpinan Tinggi" },
-    { kode: "JPT_MADYA", nama: "JPT Madya", kelompok: "Jabatan Pimpinan Tinggi" },
-    { kode: "JPT_PRATAMA", nama: "JPT Pratama", kelompok: "Jabatan Pimpinan Tinggi" },
+    {
+      kode: "JPT_UTAMA",
+      nama: "JPT Utama",
+      kelompok: "Jabatan Pimpinan Tinggi",
+    },
+    {
+      kode: "JPT_MADYA",
+      nama: "JPT Madya",
+      kelompok: "Jabatan Pimpinan Tinggi",
+    },
+    {
+      kode: "JPT_PRATAMA",
+      nama: "JPT Pratama",
+      kelompok: "Jabatan Pimpinan Tinggi",
+    },
     // Administrasi
-    { kode: "ADMINISTRATOR", nama: "Jabatan Administrator", kelompok: "Jabatan Administrasi" },
-    { kode: "PENGAWAS", nama: "Jabatan Pengawas", kelompok: "Jabatan Administrasi" },
-    { kode: "PELAKSANA", nama: "Jabatan Pelaksana", kelompok: "Jabatan Administrasi" },
+    {
+      kode: "ADMINISTRATOR",
+      nama: "Jabatan Administrator",
+      kelompok: "Jabatan Administrasi",
+    },
+    {
+      kode: "PENGAWAS",
+      nama: "Jabatan Pengawas",
+      kelompok: "Jabatan Administrasi",
+    },
+    {
+      kode: "PELAKSANA",
+      nama: "Jabatan Pelaksana",
+      kelompok: "Jabatan Administrasi",
+    },
     // JF Keahlian
-    { kode: "JF_AHLI_UTAMA", nama: "JF Ahli Utama", kelompok: "Jabatan Fungsional Keahlian" },
-    { kode: "JF_AHLI_MADYA", nama: "JF Ahli Madya", kelompok: "Jabatan Fungsional Keahlian" },
-    { kode: "JF_AHLI_MUDA", nama: "JF Ahli Muda", kelompok: "Jabatan Fungsional Keahlian" },
-    { kode: "JF_AHLI_PERTAMA", nama: "JF Ahli Pertama", kelompok: "Jabatan Fungsional Keahlian" },
+    {
+      kode: "JF_AHLI_UTAMA",
+      nama: "JF Ahli Utama",
+      kelompok: "Jabatan Fungsional Keahlian",
+    },
+    {
+      kode: "JF_AHLI_MADYA",
+      nama: "JF Ahli Madya",
+      kelompok: "Jabatan Fungsional Keahlian",
+    },
+    {
+      kode: "JF_AHLI_MUDA",
+      nama: "JF Ahli Muda",
+      kelompok: "Jabatan Fungsional Keahlian",
+    },
+    {
+      kode: "JF_AHLI_PERTAMA",
+      nama: "JF Ahli Pertama",
+      kelompok: "Jabatan Fungsional Keahlian",
+    },
     // JF Keterampilan
-    { kode: "JF_PENYELIA", nama: "JF Penyelia", kelompok: "Jabatan Fungsional Keterampilan" },
-    { kode: "JF_MAHIR", nama: "JF Mahir", kelompok: "Jabatan Fungsional Keterampilan" },
-    { kode: "JF_TERAMPIL", nama: "JF Terampil", kelompok: "Jabatan Fungsional Keterampilan" },
-    { kode: "JF_PEMULA", nama: "JF Pemula", kelompok: "Jabatan Fungsional Keterampilan" },
+    {
+      kode: "JF_PENYELIA",
+      nama: "JF Penyelia",
+      kelompok: "Jabatan Fungsional Keterampilan",
+    },
+    {
+      kode: "JF_MAHIR",
+      nama: "JF Mahir",
+      kelompok: "Jabatan Fungsional Keterampilan",
+    },
+    {
+      kode: "JF_TERAMPIL",
+      nama: "JF Terampil",
+      kelompok: "Jabatan Fungsional Keterampilan",
+    },
+    {
+      kode: "JF_PEMULA",
+      nama: "JF Pemula",
+      kelompok: "Jabatan Fungsional Keterampilan",
+    },
   ];
 
   let jabatanList = $state<MasterJabatan[]>([]);
@@ -120,7 +192,8 @@
         errorMessage = res.message || "Gagal memperbarui data pegawai.";
       }
     } catch (err: any) {
-      errorMessage = err.message || "Terjadi kesalahan saat memperbarui pegawai.";
+      errorMessage =
+        err.message || "Terjadi kesalahan saat memperbarui pegawai.";
     } finally {
       isSubmitting = false;
     }
@@ -154,7 +227,9 @@
 
     // Cek status dan total data yang tersedia di SIMPEG
     try {
-      const res = await ApiClient.get<{ total_available: number }>("/simpeg/status");
+      const res = await ApiClient.get<{ total_available: number }>(
+        "/simpeg/status",
+      );
       if (res.success && res.data?.total_available) {
         totalAvailableSimpeg = res.data.total_available;
       }
@@ -226,7 +301,8 @@
       successMessage = `Sinkronisasi SIMPEG selesai: ${insertedCount} pegawai baru ditambahkan, ${updatedCount} diperbarui.`;
       await loadUsers();
     } catch (err: any) {
-      simpegError = err.message || "Terjadi kesalahan saat proses sinkronisasi SIMPEG.";
+      simpegError =
+        err.message || "Terjadi kesalahan saat proses sinkronisasi SIMPEG.";
     } finally {
       isSyncingSimpeg = false;
       stopSyncRequested = false;
@@ -246,7 +322,10 @@
 
   async function loadUnitKerjaList() {
     try {
-      const res = await ApiClient.get<{ id: string; nama: string }[]>("/simpeg/unit-kerja", { limit: 1000 });
+      const res = await ApiClient.get<{ id: string; nama: string }[]>(
+        "/simpeg/unit-kerja",
+        { limit: 1000 },
+      );
       if (res.success && res.data) {
         unitKerjaList = res.data;
       }
@@ -279,7 +358,8 @@
         errorMessage = res.message || "Gagal memuat data pegawai.";
       }
     } catch (err: any) {
-      errorMessage = err.message || "Terjadi kesalahan saat memuat data pegawai.";
+      errorMessage =
+        err.message || "Terjadi kesalahan saat memuat data pegawai.";
     } finally {
       isLoading = false;
     }
@@ -328,14 +408,18 @@
         errorMessage = res.message || "Gagal mendaftarkan pegawai.";
       }
     } catch (err: any) {
-      errorMessage = err.message || "Terjadi kesalahan saat mendaftarkan pegawai.";
+      errorMessage =
+        err.message || "Terjadi kesalahan saat mendaftarkan pegawai.";
     } finally {
       isSubmitting = false;
     }
   }
 
   async function handleDeleteUser(user: User) {
-    if (!confirm(`Hapus pegawai "${user.nama}" (NIP: ${user.nip}) dari sistem?`)) return;
+    if (
+      !confirm(`Hapus pegawai "${user.nama}" (NIP: ${user.nip}) dari sistem?`)
+    )
+      return;
 
     try {
       const res = await ApiClient.delete(`/users/${user.id}`);
@@ -367,7 +451,11 @@
 
 <div class="users-page">
   {#if successMessage}
-    <Alert variant="success" dismissible onDismiss={() => (successMessage = null)}>
+    <Alert
+      variant="success"
+      dismissible
+      onDismiss={() => (successMessage = null)}
+    >
       {successMessage}
     </Alert>
   {/if}
@@ -383,7 +471,9 @@
       <div class="header-action-bar">
         <div>
           <h3>Data Pegawai ASN &amp; Asesor</h3>
-          <p class="section-desc">Pemerintah Kabupaten Trenggalek (Total: {totalUsers} Pegawai)</p>
+          <p class="section-desc">
+            Pemerintah Kabupaten Trenggalek (Total: {totalUsers} Pegawai)
+          </p>
         </div>
         <div class="header-buttons">
           <Button variant="outline" size="md" onclick={openSimpegModal}>
@@ -399,7 +489,8 @@
     <!-- Filters & Search Bar -->
     <div class="filter-bar">
       <div class="filter-item search-item">
-        <label for="search-user" class="filter-label">Cari Nama atau NIP:</label>
+        <label for="search-user" class="filter-label">Cari Nama atau NIP:</label
+        >
         <input
           id="search-user"
           type="search"
@@ -412,7 +503,12 @@
 
       <div class="filter-item">
         <label for="role-filter" class="filter-label">Role Akses:</label>
-        <select id="role-filter" bind:value={filterRole} onchange={loadUsers} class="select-input">
+        <select
+          id="role-filter"
+          bind:value={filterRole}
+          onchange={loadUsers}
+          class="select-input"
+        >
           <option value="">Semua Role</option>
           <option value="PESERTA">Peserta ASN</option>
           <option value="ADMIN">Asesor / Admin</option>
@@ -420,8 +516,14 @@
       </div>
 
       <div class="filter-item">
-        <label for="jenjang-filter" class="filter-label">Jenjang Jabatan:</label>
-        <select id="jenjang-filter" bind:value={filterJenjang} onchange={loadUsers} class="select-input">
+        <label for="jenjang-filter" class="filter-label">Jenjang Jabatan:</label
+        >
+        <select
+          id="jenjang-filter"
+          bind:value={filterJenjang}
+          onchange={loadUsers}
+          class="select-input"
+        >
           <option value="">Semua 14 Jenjang</option>
           <optgroup label="Jabatan Pimpinan Tinggi">
             <option value="JPT_UTAMA">JPT Utama</option>
@@ -450,7 +552,12 @@
 
       <div class="filter-item unit-filter-item">
         <label for="unit-kerja-filter" class="filter-label">Unit Kerja:</label>
-        <select id="unit-kerja-filter" bind:value={filterUnitKerja} onchange={loadUsers} class="select-input">
+        <select
+          id="unit-kerja-filter"
+          bind:value={filterUnitKerja}
+          onchange={loadUsers}
+          class="select-input"
+        >
           <option value="">Semua Unit Kerja ({unitKerjaList.length})</option>
           {#each unitKerjaList as uk}
             <option value={uk.id}>{uk.nama}</option>
@@ -505,7 +612,10 @@
                   </Badge>
                 </td>
                 <td>
-                  <Badge variant={u.role === "ADMIN" ? "gold" : "info"} size="sm">
+                  <Badge
+                    variant={u.role === "ADMIN" ? "gold" : "info"}
+                    size="sm"
+                  >
                     {u.role}
                   </Badge>
                 </td>
@@ -543,7 +653,13 @@
   title="Tambah Pegawai ASN / Asesor Baru"
   size="md"
 >
-  <form onsubmit={(e) => { e.preventDefault(); handleCreateUser(); }} class="modal-form">
+  <form
+    onsubmit={(e) => {
+      e.preventDefault();
+      handleCreateUser();
+    }}
+    class="modal-form"
+  >
     <Input
       label="Nomor Induk Pegawai (NIP)"
       placeholder="Contoh: 199001012015011001"
@@ -583,15 +699,26 @@
     <div class="form-row">
       <div class="form-group">
         <label for="user-role" class="input-label">Role Akses:</label>
-        <select id="user-role" bind:value={newRole} class="select-input full-width">
+        <select
+          id="user-role"
+          bind:value={newRole}
+          class="select-input full-width"
+        >
           <option value="PESERTA">Peserta Ujian ASN</option>
           <option value="ADMIN">Administrator / Asesor</option>
         </select>
       </div>
 
       <div class="form-group">
-        <label for="user-jenjang" class="input-label">Jenjang Jabatan ASN:</label>
-        <select id="user-jenjang" bind:value={newJenjang} class="select-input full-width" disabled={isSubmitting}>
+        <label for="user-jenjang" class="input-label"
+          >Jenjang Jabatan ASN:</label
+        >
+        <select
+          id="user-jenjang"
+          bind:value={newJenjang}
+          class="select-input full-width"
+          disabled={isSubmitting}
+        >
           <optgroup label="Jabatan Pimpinan Tinggi">
             <option value="JPT_UTAMA">JPT Utama</option>
             <option value="JPT_MADYA">JPT Madya</option>
@@ -634,7 +761,11 @@
   </form>
 
   {#snippet footer()}
-    <Button variant="secondary" onclick={() => (isCreateModalOpen = false)} disabled={isSubmitting}>
+    <Button
+      variant="secondary"
+      onclick={() => (isCreateModalOpen = false)}
+      disabled={isSubmitting}
+    >
       Batal
     </Button>
     <Button variant="gold" onclick={handleCreateUser} isLoading={isSubmitting}>
@@ -649,7 +780,13 @@
   title="Edit Pegawai & Ubah Hak Akses (Role)"
   size="md"
 >
-  <form onsubmit={(e) => { e.preventDefault(); handleUpdateUser(); }} class="modal-form">
+  <form
+    onsubmit={(e) => {
+      e.preventDefault();
+      handleUpdateUser();
+    }}
+    class="modal-form"
+  >
     <Input
       label="Nomor Induk Pegawai (NIP)"
       type="text"
@@ -691,19 +828,28 @@
           id="edit-user-role"
           bind:value={editRole}
           class="select-input full-width"
-          disabled={isSubmitting || (auth.user?.id === editUserId)}
+          disabled={isSubmitting || auth.user?.id === editUserId}
         >
           <option value="PESERTA">Peserta Ujian ASN</option>
           <option value="ADMIN">Administrator / Asesor</option>
         </select>
         {#if auth.user?.id === editUserId}
-          <small class="helper-text-warning">⚠️ Tidak dapat menurunkan role akun sendiri demi keamanan</small>
+          <small class="helper-text-warning"
+            >⚠️ Tidak dapat menurunkan role akun sendiri demi keamanan</small
+          >
         {/if}
       </div>
 
       <div class="form-group">
-        <label for="edit-user-jenjang" class="input-label">Jenjang Jabatan ASN:</label>
-        <select id="edit-user-jenjang" bind:value={editJenjang} class="select-input full-width" disabled={isSubmitting}>
+        <label for="edit-user-jenjang" class="input-label"
+          >Jenjang Jabatan ASN:</label
+        >
+        <select
+          id="edit-user-jenjang"
+          bind:value={editJenjang}
+          class="select-input full-width"
+          disabled={isSubmitting}
+        >
           <optgroup label="Jabatan Pimpinan Tinggi">
             <option value="JPT_UTAMA">JPT Utama</option>
             <option value="JPT_MADYA">JPT Madya</option>
@@ -746,7 +892,11 @@
   </form>
 
   {#snippet footer()}
-    <Button variant="secondary" onclick={() => (isEditModalOpen = false)} disabled={isSubmitting}>
+    <Button
+      variant="secondary"
+      onclick={() => (isEditModalOpen = false)}
+      disabled={isSubmitting}
+    >
       Batal
     </Button>
     <Button variant="gold" onclick={handleUpdateUser} isLoading={isSubmitting}>
@@ -763,8 +913,10 @@
 >
   <div class="simpeg-modal-content">
     <p class="simpeg-info-text">
-      Fitur ini akan menarik data pegawai dari API resmi SIMPEG BKD Trenggalek (<code>https://bkdtrenggalek.net/api_tes/pegawai</code>)
-      dan memetakan secara otomatis ke <strong>14 Jenjang Jabatan PermenPANRB No. 38 Tahun 2017</strong>.
+      Fitur ini akan menarik data pegawai dari API resmi SIMPEG BKD Trenggalek (<code
+        >https://bkdtrenggalek.net/api_tes/pegawai</code
+      >) dan memetakan secara otomatis ke
+      <strong>14 Jenjang Jabatan PermenPANRB No. 38 Tahun 2017</strong>.
     </p>
 
     {#if simpegError}
@@ -782,7 +934,9 @@
       <div class="server-meta-info">
         <div class="server-meta-item">
           <span class="meta-label">Total Data Tersedia:</span>
-          <strong class="meta-value text-gold">{totalAvailableSimpeg.toLocaleString()} Pegawai</strong>
+          <strong class="meta-value text-gold"
+            >{totalAvailableSimpeg.toLocaleString()} Pegawai</strong
+          >
         </div>
         <div class="server-meta-item">
           <span class="meta-label">Metode Sinkronisasi:</span>
@@ -799,18 +953,30 @@
             <span class="spinner-small"></span>
             <strong>Menyinkronkan batch ke-{currentBatchPage}...</strong>
           </div>
-          <span class="progress-pct">{Math.min(100, Math.round((processedCount / totalAvailableSimpeg) * 100))}%</span>
+          <span class="progress-pct"
+            >{Math.min(
+              100,
+              Math.round((processedCount / totalAvailableSimpeg) * 100),
+            )}%</span
+          >
         </div>
 
         <div class="progress-track">
           <div
             class="progress-fill"
-            style="width: {Math.max(2, Math.min(100, Math.round((processedCount / totalAvailableSimpeg) * 100)))}%"
+            style="width: {Math.max(
+              2,
+              Math.min(
+                100,
+                Math.round((processedCount / totalAvailableSimpeg) * 100),
+              ),
+            )}%"
           ></div>
         </div>
 
         <p class="progress-counter-text">
-          Telah diproses <strong>{processedCount.toLocaleString()}</strong> dari <strong>{totalAvailableSimpeg.toLocaleString()}</strong> data pegawai
+          Telah diproses <strong>{processedCount.toLocaleString()}</strong> dari
+          <strong>{totalAvailableSimpeg.toLocaleString()}</strong> data pegawai
         </p>
 
         <div class="sync-stat-grid">
@@ -829,7 +995,7 @@
         </div>
       </div>
 
-    <!-- Tampilan Setelah Selesai -->
+      <!-- Tampilan Setelah Selesai -->
     {:else if isSyncCompleted}
       <div class="sync-result-box">
         <h4 class="sync-result-title">✅ Sinkronisasi Berhasil Selesai!</h4>
@@ -867,15 +1033,30 @@
         {/if}
       </div>
 
-    <!-- Tampilan Awal Sebelum Mulai -->
+      <!-- Tampilan Awal Sebelum Mulai -->
     {:else}
       <div class="simpeg-rules-notice">
         <strong>Ketentuan &amp; Keamanan Data:</strong>
         <ul>
-          <li><strong>1-Klik Otomatis:</strong> Sistem akan menarik dan memproses seluruh data pegawai secara berurutan di latar belakang tanpa perlu input teknis.</li>
-          <li><strong>Upsert Aman:</strong> Data pegawai yang sudah terdaftar hanya diperbarui jabatan &amp; unit kerjanya; <em>kata sandi dan riwayat ujian dijamin tidak akan terganggu</em>.</li>
-          <li><strong>Kata Sandi Baru:</strong> Pegawai baru dibuatkan akun role Peserta dengan kata sandi default berupa <em>18-digit NIP pegawai</em>.</li>
-          <li><strong>Auto-Mapping ASN:</strong> Eselon II (JPT Pratama), Eselon III (Administrator), Eselon IV (Pengawas), dan Jabatan Fungsional dipetakan otomatis ke standar PermenPANRB 38/2017.</li>
+          <li>
+            <strong>1-Klik Otomatis:</strong> Sistem akan menarik dan memproses seluruh
+            data pegawai secara berurutan di latar belakang tanpa perlu input teknis.
+          </li>
+          <li>
+            <strong>Upsert Aman:</strong> Data pegawai yang sudah terdaftar
+            hanya diperbarui jabatan &amp; unit kerjanya;
+            <em>kata sandi dan riwayat ujian dijamin tidak akan terganggu</em>.
+          </li>
+          <li>
+            <strong>Kata Sandi Baru:</strong> Pegawai baru dibuatkan akun role
+            Peserta dengan kata sandi default berupa
+            <em>18-digit NIP pegawai</em>.
+          </li>
+          <li>
+            <strong>Auto-Mapping ASN:</strong> Eselon II (JPT Pratama), Eselon III
+            (Administrator), Eselon IV (Pengawas), dan Jabatan Fungsional dipetakan
+            otomatis ke standar PermenPANRB 38/2017.
+          </li>
         </ul>
       </div>
     {/if}
@@ -949,7 +1130,8 @@
     flex: 1 1 240px;
   }
 
-  .select-input, .search-input-field {
+  .select-input,
+  .search-input-field {
     height: 38px;
     padding: 0 var(--space-3);
     font-size: var(--font-size-xs);
@@ -988,7 +1170,8 @@
     border-bottom: 1px solid var(--color-border-subtle);
   }
 
-  .user-meta-cell, .job-cell {
+  .user-meta-cell,
+  .job-cell {
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -998,7 +1181,9 @@
     color: var(--color-brand-primary);
   }
 
-  .user-nip, .user-email, .job-cell small {
+  .user-nip,
+  .user-email,
+  .job-cell small {
     font-size: 11px;
     color: var(--color-text-subtle);
   }
@@ -1031,7 +1216,8 @@
     color: var(--color-text-main);
   }
 
-  .loading-state, .empty-state {
+  .loading-state,
+  .empty-state {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1051,7 +1237,9 @@
   }
 
   @keyframes spin {
-    to { transform: rotate(360deg); }
+    to {
+      transform: rotate(360deg);
+    }
   }
 
   .header-buttons {
@@ -1165,7 +1353,11 @@
     padding-left: var(--space-4);
   }
   .simpeg-server-card {
-    background: linear-gradient(135deg, rgba(10, 37, 64, 0.04) 0%, rgba(201, 151, 56, 0.08) 100%);
+    background: linear-gradient(
+      135deg,
+      rgba(10, 37, 64, 0.04) 0%,
+      rgba(201, 151, 56, 0.08) 100%
+    );
     border: 1px solid var(--color-border-default);
     border-radius: var(--radius-md);
     padding: var(--space-4);
@@ -1198,9 +1390,18 @@
   }
 
   @keyframes pulse {
-    0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
-    70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
-    100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    0% {
+      transform: scale(0.95);
+      box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+    }
+    70% {
+      transform: scale(1);
+      box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
+    }
+    100% {
+      transform: scale(0.95);
+      box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+    }
   }
 
   .server-meta-info {

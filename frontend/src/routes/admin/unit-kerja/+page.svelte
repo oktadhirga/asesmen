@@ -145,9 +145,9 @@
     {#snippet header()}
       <div class="header-action-bar">
         <div>
-          <h3>Master Unit Organisasi &amp; Perangkat Daerah</h3>
+          <h3>Master Unit Organisasi &amp; Perangkat Daerah (Induk)</h3>
           <p class="section-desc">
-            Standarisasi nomenklatur Perangkat Daerah dari SIMPEG BKD Kabupaten Trenggalek
+            Standarisasi 44 OPD Tingkat Induk (Dinas, Badan, Sekretariat, Kecamatan) dari SIMPEG BKD Trenggalek
           </p>
         </div>
         <div class="header-buttons">

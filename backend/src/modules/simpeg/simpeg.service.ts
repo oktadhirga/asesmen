@@ -1,6 +1,6 @@
 import { db } from "../../db/connection";
 import { users, jenjangJabatan, unitKerja } from "../../db/schema";
-import { eq, like, and, or, sql, SQL } from "drizzle-orm";
+import { eq, like, notLike, inArray, and, or, sql, SQL } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 
 export interface SimpegPegawai {
@@ -294,6 +294,75 @@ export class SimpegService {
   }
 
   /**
+   * Menentukan apakah suatu unit kerja merupakan Unit Kerja Induk / OPD tingkat induk.
+   * Format di SIMPEG BKD Trenggalek: Kode 10 digit yang berakhiran '00000000' (misal: '0100000000', '1000000000').
+   */
+  static isUnitKerjaInduk(id: string): boolean {
+    const cleanId = (id || "").trim();
+    return cleanId.length === 10 && cleanId.endsWith("00000000");
+  }
+
+  /**
+   * Membersihkan data unit kerja non-induk (sub-unit seperti sekolah, puskesmas, korwil)
+   * dan merapikan referensi unit_kerja_id pada tabel users ke OPD Induknya.
+   */
+  static async cleanupNonIndukUnitKerja(): Promise<{ deletedUnits: number; updatedUsers: number }> {
+    const nonIndukUnits = await db
+      .select({ id: unitKerja.id })
+      .from(unitKerja)
+      .where(notLike(unitKerja.id, "%00000000"));
+
+    let updatedUsers = 0;
+    const nonIndukIds = nonIndukUnits.map((u) => u.id);
+
+    if (nonIndukIds.length > 0) {
+      const rows = await db
+        .select({ id: unitKerja.id, nama: unitKerja.nama })
+        .from(unitKerja)
+        .where(like(unitKerja.id, "%00000000"));
+
+      const indukMap = new Map<string, string>();
+      for (const r of rows) {
+        indukMap.set(r.id, r.nama);
+      }
+
+      // Update users yang mereferensikan sub-unit ke Induknya
+      const affectedUsers = await db
+        .select({ id: users.id, unit_kerja_id: users.unit_kerja_id })
+        .from(users)
+        .where(inArray(users.unit_kerja_id, nonIndukIds));
+
+      for (const u of affectedUsers) {
+        if (!u.unit_kerja_id) continue;
+        const prefixInduk = u.unit_kerja_id.slice(0, 2) + "00000000";
+        if (indukMap.has(prefixInduk)) {
+          await db
+            .update(users)
+            .set({
+              unit_kerja_id: prefixInduk,
+              unit_kerja: indukMap.get(prefixInduk)!,
+            })
+            .where(eq(users.id, u.id));
+        } else {
+          await db
+            .update(users)
+            .set({ unit_kerja_id: null })
+            .where(eq(users.id, u.id));
+        }
+        updatedUsers++;
+      }
+
+      // Hapus seluruh sub-unit non-induk dari tabel master unit_kerja
+      await db.delete(unitKerja).where(inArray(unitKerja.id, nonIndukIds));
+    }
+
+    return {
+      deletedUnits: nonIndukIds.length,
+      updatedUsers,
+    };
+  }
+
+  /**
    * Melakukan sinkronisasi penuh seluruh data Unit Kerja dari SIMPEG ke database lokal
    */
   static async syncAllUnitKerja(mockItems?: SimpegUnitKerja[]): Promise<UnitKerjaSyncResult> {
@@ -307,31 +376,33 @@ export class SimpegService {
     let items: SimpegUnitKerja[] = [];
     if (mockItems && Array.isArray(mockItems)) {
       items = mockItems;
-      syncRes.total_fetched = items.length;
     } else {
       let offset = 0;
       const limit = 500;
-      let totalAvailable = Infinity;
 
-      while (offset < totalAvailable) {
+      while (true) {
         try {
           const fetchRes = await this.fetchUnitKerjaFromSimpeg({ offset, limit });
-          totalAvailable = fetchRes.total_count || fetchRes.items.length;
+          if (!fetchRes.items || fetchRes.items.length === 0) break;
           items.push(...fetchRes.items);
+          if (fetchRes.items.length < limit) break;
           offset += limit;
-          if (fetchRes.items.length === 0) break;
+          if (offset >= 10000) break;
         } catch (err: any) {
           syncRes.errors.push(`Gagal mengambil data unit kerja (offset ${offset}): ${err.message}`);
           break;
         }
       }
-      syncRes.total_fetched = items.length;
     }
 
-    for (const item of items) {
+    // Filter HANYA Unit Kerja Induk (OPD tingkat induk / dinas / badan / kecamatan / sekretariat)
+    const indukItems = items.filter((item) => this.isUnitKerjaInduk(item.id));
+    syncRes.total_fetched = indukItems.length;
+
+    for (const item of indukItems) {
       try {
         const id = (item.id || "").trim();
-        const nama = (item.nama || "").trim();
+        const nama = (item.nama || "").replace(/\r?\n|\r/g, " ").trim();
         if (!id || !nama) continue;
 
         const [existing] = await db
@@ -352,6 +423,13 @@ export class SimpegService {
       } catch (err: any) {
         syncRes.errors.push(`Unit Kerja ID ${item.id}: ${err.message}`);
       }
+    }
+
+    // Bersihkan sub-unit jika ada di database
+    try {
+      await this.cleanupNonIndukUnitKerja();
+    } catch (err: any) {
+      console.warn("Cleanup non-induk unit kerja warning:", err.message);
     }
 
     return syncRes;
@@ -484,7 +562,12 @@ export class SimpegService {
         const namaLengkap = this.formatNamaLengkap(p);
         const jenjang = this.mapToJenjangJabatan(p, jenjangList);
 
-        // Standarisasi Unit Kerja: Cek unit_kerja_id dari SIMPEG ke Map Master
+        // Standarisasi Unit Kerja Induk:
+        // Cek OPD Induk pegawai berdasarkan beberapa kemungkinan atribut dari SIMPEG:
+        // 1. Dari opd_id (misal: "10" -> "1000000000", "1" -> "0100000000")
+        // 2. Dari prefix 2 digit unit_kerja_id (misal: "1010010201" SDN -> "1000000000" Dinas Pendidikan)
+        // 3. Langsung jika unit_kerja_id sudah merupakan Induk (berakhiran "00000000")
+        const rawOpdId = (p.opd_id || "").trim();
         const rawUnitKerjaId = (p.unit_kerja_id || "").trim();
         let resolvedUnitKerjaId: string | null = null;
         let resolvedUnitKerjaNama: string = this.extractUnitKerja(p);
@@ -492,6 +575,20 @@ export class SimpegService {
         if (rawUnitKerjaId && unitKerjaMap.has(rawUnitKerjaId)) {
           resolvedUnitKerjaId = rawUnitKerjaId;
           resolvedUnitKerjaNama = unitKerjaMap.get(rawUnitKerjaId)!;
+        } else if (rawOpdId) {
+          const indukFromOpd = rawOpdId.padStart(2, "0") + "00000000";
+          if (unitKerjaMap.has(indukFromOpd)) {
+            resolvedUnitKerjaId = indukFromOpd;
+            resolvedUnitKerjaNama = unitKerjaMap.get(indukFromOpd)!;
+          }
+        }
+
+        if (!resolvedUnitKerjaId && rawUnitKerjaId.length >= 2) {
+          const indukFromPrefix = rawUnitKerjaId.slice(0, 2) + "00000000";
+          if (unitKerjaMap.has(indukFromPrefix)) {
+            resolvedUnitKerjaId = indukFromPrefix;
+            resolvedUnitKerjaNama = unitKerjaMap.get(indukFromPrefix)!;
+          }
         }
 
         const cleanJabatan = (p.jabatan_nama || p.jabatan || "-").replace(/\r?\n|\r/g, " ").trim();

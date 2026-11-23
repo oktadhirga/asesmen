@@ -357,16 +357,61 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
     });
   });
 
-  describe("19.4: Integrasi & Sinkronisasi Master Unit Kerja", () => {
-    it("harus berhasil melakukan syncAllUnitKerja dengan mock item", async () => {
+  describe("19.4: Integrasi & Sinkronisasi Master Unit Kerja Induk", () => {
+    it("harus memvalidasi apakah unit kerja merupakan OPD Induk berdasarkan format ID", () => {
+      expect(SimpegService.isUnitKerjaInduk("0100000000")).toBe(true);
+      expect(SimpegService.isUnitKerjaInduk("1000000000")).toBe(true);
+      expect(SimpegService.isUnitKerjaInduk("1100000000")).toBe(true);
+      // Sub-unit sekolah / puskesmas
+      expect(SimpegService.isUnitKerjaInduk("1010010201")).toBe(false);
+      expect(SimpegService.isUnitKerjaInduk("1010010000")).toBe(false);
+      expect(SimpegService.isUnitKerjaInduk("")).toBe(false);
+    });
+
+    it("harus menyaring hanya OPD Induk dan mengabaikan sub-unit saat syncAllUnitKerja", async () => {
       const mockUnits = [
         { id: "0100000000", nama: "SEKRETARIAT DAERAH" },
         { id: "1000000000", nama: "DINAS PENDIDIKAN" },
+        { id: "1010010201", nama: "SDN 1 DAWUHAN" }, // non-induk sekolah
+        { id: "1010010000", nama: "KORWIL BIDANG PENDIDIKAN" }, // non-induk korwil
       ];
 
       const res = await SimpegService.syncAllUnitKerja(mockUnits);
+      // Hanya 2 OPD Induk yang diambil
       expect(res.total_fetched).toBe(2);
       expect(res.inserted + res.updated).toBe(2);
+
+      // Verifikasi sub-unit tidak ada di database
+      const [nonInduk] = await db
+        .select()
+        .from(unitKerja)
+        .where(eq(unitKerja.id, "1010010201"));
+      expect(nonInduk).toBeUndefined();
+    });
+
+    it("harus otomatis memetakan pegawai sub-unit (sekolah/puskesmas) ke OPD Induknya", async () => {
+      const pegawaiSubUnit: SimpegPegawai = {
+        id: "999888",
+        nip: "198001012005011009",
+        nama_lengkap: "GURU TELADAN",
+        unit_kerja_id: "1010010201", // ID Sekolah SDN 1 Dawuhan
+        opd_id: "10", // OPD Dinas Pendidikan
+        jabatan: "Guru Kelas pada SDN 1 Dawuhan",
+        jabatan_nama: "Guru Ahli Pertama",
+      };
+
+      const syncRes = await SimpegService.syncBatchPegawai([pegawaiSubUnit]);
+      expect(syncRes.inserted + syncRes.updated).toBe(1);
+
+      const [user] = await db
+        .select()
+        .from(users)
+        .where(eq(users.nip, "198001012005011009"));
+
+      expect(user).toBeDefined();
+      // Terpetakan otomatis ke Induk DINAS PENDIDIKAN
+      expect(user!.unit_kerja_id).toBe("1000000000");
+      expect(user!.unit_kerja).toBe("DINAS PENDIDIKAN");
     });
 
     it("harus dapat mengambil daftar unit kerja terpaginasi via listUnitKerja", async () => {
