@@ -1119,10 +1119,10 @@ it("harus menyajikan soal level 2 ketika sesi asesmen ditargetkan untuk jenjang 
 - `backend/tests/modules/simpeg/simpeg.test.ts`
 
 **Kriteria Keberhasilan / Acceptance Criteria**  
-- [x] Pengujian TDD Red terpicu sebelum implementasi service.
-- [x] Service berhasil memetakan contoh data SIMPEG (misal: "Guru Ahli Madya" ke `JF_AHLI_MADYA`).
-- [x] Operasi Upsert berhasil memasukkan pegawai baru dan mengupdate pegawai eksisting tanpa merusak data riwayat ujian.
-- [x] Seluruh test unit `simpeg.test.ts` lulus 100%.
+- [ ] Pengujian TDD Red terpicu sebelum implementasi service.
+- [ ] Service berhasil memetakan contoh data SIMPEG (misal: "Guru Ahli Madya" ke `JF_AHLI_MADYA`).
+- [ ] Operasi Upsert berhasil memasukkan pegawai baru dan mengupdate pegawai eksisting tanpa merusak data riwayat ujian.
+- [ ] Seluruh test unit `simpeg.test.ts` lulus 100%.
 
 ---
 
@@ -1140,8 +1140,8 @@ it("harus menyajikan soal level 2 ketika sesi asesmen ditargetkan untuk jenjang 
 - `backend/src/index.ts`
 
 **Kriteria Keberhasilan / Acceptance Criteria**  
-- [x] Endpoint `POST /api/simpeg/sync` dan `GET /api/simpeg/preview` terproteksi khusus role `ADMIN` (403 untuk peserta).
-- [x] Endpoint mengembalikan format respon standar `ApiResponse`.
+- [ ] Endpoint `POST /api/simpeg/sync` dan `GET /api/simpeg/preview` terproteksi khusus role `ADMIN` (403 untuk peserta).
+- [ ] Endpoint mengembalikan format respon standar `ApiResponse`.
 
 ---
 
@@ -1157,10 +1157,10 @@ it("harus menyajikan soal level 2 ketika sesi asesmen ditargetkan untuk jenjang 
 - `frontend/src/routes/admin/users/+page.svelte`
 
 **Kriteria Keberhasilan / Acceptance Criteria**  
-- [x] Tombol "Sinkronisasi SIMPEG" tampil proporsional di samping "+ Tambah Pegawai".
-- [x] Modal menampilkan opsi sinkronisasi dan status proses saat berjalan.
-- [x] Hasil sinkronisasi langsung memperbarui tabel pegawai secara reaktif.
-- [x] `bun run check` lolos dengan 0 error dan 0 warning.
+- [ ] Tombol "Sinkronisasi SIMPEG" tampil proporsional di samping "+ Tambah Pegawai".
+- [ ] Modal menampilkan opsi sinkronisasi dan status proses saat berjalan.
+- [ ] Hasil sinkronisasi langsung memperbarui tabel pegawai secara reaktif.
+- [ ] `bun run check` lolos dengan 0 error dan 0 warning.
 
 ---
 

@@ -136,10 +136,12 @@ export class SimpegService {
 
     const page = options?.page ?? 1;
     const limit = options?.limit ?? 50;
+    const offset = Math.max(0, (page - 1) * limit);
 
     const url = new URL(baseUrl);
-    url.searchParams.set("page", String(page));
+    url.searchParams.set("offset", String(offset));
     url.searchParams.set("limit", String(limit));
+    url.searchParams.set("page", String(page));
 
     const headers: Record<string, string> = {
       Accept: "application/json",
