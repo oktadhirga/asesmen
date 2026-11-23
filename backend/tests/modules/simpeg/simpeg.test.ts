@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from "bun:test";
 import { app } from "../../../src/index";
 import { SimpegService, type SimpegPegawai } from "../../../src/modules/simpeg/simpeg.service";
 import { db } from "../../../src/db/connection";
-import { users, jenjangJabatan } from "../../../src/db/schema";
+import { users, jenjangJabatan, unitKerja } from "../../../src/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { seedDatabase } from "../../../src/db/seed";
 
@@ -18,6 +18,18 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
 
     // Pastikan database bersih dari NIP uji SIMPEG
     await db.delete(users).where(inArray(users.nip, TEST_SIMPEG_NIPS));
+
+    // Seed data uji unit kerja
+    const [existUk] = await db
+      .select({ id: unitKerja.id })
+      .from(unitKerja)
+      .where(eq(unitKerja.id, "1000000000"));
+    if (!existUk) {
+      await db.insert(unitKerja).values({
+        id: "1000000000",
+        nama: "DINAS PENDIDIKAN",
+      });
+    }
 
     allJenjang = await db
       .select({
@@ -231,6 +243,8 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
       expect(user!.role).toBe("PESERTA");
       expect(user!.email).toBe("pakmaryono1206@gmail.com");
       expect(user!.jenjang_jabatan_id).toBeDefined();
+      expect(user!.unit_kerja_id).toBe("1000000000");
+      expect(user!.unit_kerja).toBe("DINAS PENDIDIKAN");
     });
 
     it("harus memperbarui profil pegawai yang sudah ada tanpa mereset password atau merusak relasi", async () => {
@@ -340,6 +354,59 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
       const json = (await res.json()) as any;
       expect(json.success).toBe(true);
       expect(json.data.inserted).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  describe("19.4: Integrasi & Sinkronisasi Master Unit Kerja", () => {
+    it("harus berhasil melakukan syncAllUnitKerja dengan mock item", async () => {
+      const mockUnits = [
+        { id: "0100000000", nama: "SEKRETARIAT DAERAH" },
+        { id: "1000000000", nama: "DINAS PENDIDIKAN" },
+      ];
+
+      const res = await SimpegService.syncAllUnitKerja(mockUnits);
+      expect(res.total_fetched).toBe(2);
+      expect(res.inserted + res.updated).toBe(2);
+    });
+
+    it("harus dapat mengambil daftar unit kerja terpaginasi via listUnitKerja", async () => {
+      const res = await SimpegService.listUnitKerja({ search: "PENDIDIKAN" });
+      expect(res.total).toBeGreaterThanOrEqual(1);
+      expect(res.data[0].nama).toContain("PENDIDIKAN");
+    });
+
+    it("harus menyediakan REST API GET /api/simpeg/unit-kerja untuk admin", async () => {
+      const res = await app.handle(
+        new Request("http://localhost:3000/api/simpeg/unit-kerja?search=SEKRETARIAT", {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${adminToken}`,
+          },
+        })
+      );
+      expect(res.status).toBe(200);
+      const json = (await res.json()) as any;
+      expect(json.success).toBe(true);
+      expect(json.data.length).toBeGreaterThanOrEqual(1);
+    });
+
+    it("harus menyediakan REST API POST /api/simpeg/unit-kerja/sync untuk admin", async () => {
+      const res = await app.handle(
+        new Request("http://localhost:3000/api/simpeg/unit-kerja/sync", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify({
+            mockData: [{ id: "0200000000", nama: "SEKRETARIAT DPRD" }],
+          }),
+        })
+      );
+      expect(res.status).toBe(200);
+      const json = (await res.json()) as any;
+      expect(json.success).toBe(true);
+      expect(json.data.total_fetched).toBe(1);
     });
   });
 

@@ -67,6 +67,13 @@
           Pegawai ASN
         </a>
         <a
+          href="/admin/unit-kerja"
+          class="admin-tab"
+          class:is-active={currentPath.startsWith("/admin/unit-kerja")}
+        >
+          Unit Kerja
+        </a>
+        <a
           href="/admin/reports"
           class="admin-tab"
           class:is-active={currentPath.startsWith("/admin/reports")}

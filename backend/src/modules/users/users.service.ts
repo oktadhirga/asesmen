@@ -11,6 +11,7 @@ export interface ListUsersParams {
   role?: "ADMIN" | "PESERTA";
   jenjang_jabatan?: string;
   jenjang_jabatan_id?: number;
+  unit_kerja_id?: string;
 }
 
 export interface CreateUserData {
@@ -22,6 +23,7 @@ export interface CreateUserData {
   jabatan?: string | null;
   instansi?: string | null;
   unit_kerja?: string | null;
+  unit_kerja_id?: string | null;
   jenjang_jabatan?: string | null;
   jenjang_jabatan_id?: number | null;
 }
@@ -35,6 +37,7 @@ export interface UpdateUserData {
   jabatan?: string | null;
   instansi?: string | null;
   unit_kerja?: string | null;
+  unit_kerja_id?: string | null;
   jenjang_jabatan?: string | null;
   jenjang_jabatan_id?: number | null;
 }
@@ -85,6 +88,10 @@ export class UsersService {
       }
     }
 
+    if (params.unit_kerja_id) {
+      conditions.push(eq(users.unit_kerja_id, params.unit_kerja_id));
+    }
+
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
     // 1. Hitung total records
@@ -107,6 +114,7 @@ export class UsersService {
         jabatan: users.jabatan,
         instansi: users.instansi,
         unit_kerja: users.unit_kerja,
+        unit_kerja_id: users.unit_kerja_id,
         jenjang_jabatan_id: users.jenjang_jabatan_id,
         jenjang_jabatan: jenjangJabatan.kode,
         jenjang_jabatan_nama: jenjangJabatan.nama,
@@ -147,6 +155,7 @@ export class UsersService {
         jabatan: users.jabatan,
         instansi: users.instansi,
         unit_kerja: users.unit_kerja,
+        unit_kerja_id: users.unit_kerja_id,
         jenjang_jabatan_id: users.jenjang_jabatan_id,
         jenjang_jabatan: jenjangJabatan.kode,
         jenjang_jabatan_nama: jenjangJabatan.nama,
@@ -179,6 +188,7 @@ export class UsersService {
         jabatan: users.jabatan,
         instansi: users.instansi,
         unit_kerja: users.unit_kerja,
+        unit_kerja_id: users.unit_kerja_id,
         jenjang_jabatan_id: users.jenjang_jabatan_id,
         jenjang_jabatan: jenjangJabatan.kode,
         jenjang_jabatan_nama: jenjangJabatan.nama,
@@ -229,6 +239,7 @@ export class UsersService {
       jabatan: data.jabatan?.trim() || null,
       instansi: data.instansi?.trim() || null,
       unit_kerja: data.unit_kerja?.trim() || null,
+      unit_kerja_id: data.unit_kerja_id?.trim() || null,
       jenjang_jabatan_id: jenjangId,
     });
 
@@ -273,6 +284,7 @@ export class UsersService {
     if (data.jabatan !== undefined) updatePayload.jabatan = data.jabatan?.trim() || null;
     if (data.instansi !== undefined) updatePayload.instansi = data.instansi?.trim() || null;
     if (data.unit_kerja !== undefined) updatePayload.unit_kerja = data.unit_kerja?.trim() || null;
+    if (data.unit_kerja_id !== undefined) updatePayload.unit_kerja_id = data.unit_kerja_id?.trim() || null;
 
     if (data.jenjang_jabatan_id !== undefined || data.jenjang_jabatan !== undefined) {
       updatePayload.jenjang_jabatan_id = await this.resolveJenjangId(

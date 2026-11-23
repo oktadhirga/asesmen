@@ -22,6 +22,7 @@ export const usersRoute = new Elysia()
             jenjang_jabatan_id: query.jenjang_jabatan_id
               ? Number(query.jenjang_jabatan_id)
               : undefined,
+            unit_kerja_id: query.unit_kerja_id,
           });
 
           return {
@@ -40,6 +41,7 @@ export const usersRoute = new Elysia()
             ),
             jenjang_jabatan: t.Optional(t.String()),
             jenjang_jabatan_id: t.Optional(t.String()),
+            unit_kerja_id: t.Optional(t.String()),
           }),
         }
       )

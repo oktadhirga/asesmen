@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { page } from "$app/state";
   import { ApiClient } from "../../../lib/api/client";
   import { Card, Badge, Button, Input, Modal, Alert } from "../../../lib/components/ui";
   import { auth } from "../../../lib/stores/auth.svelte";
@@ -15,6 +16,8 @@
   let searchQuery = $state("");
   let filterRole = $state<string>("");
   let filterJenjang = $state<string>("");
+  let filterUnitKerja = $state<string>("");
+  let unitKerjaList = $state<{ id: string; nama: string }[]>([]);
   let currentPage = $state(1);
   let totalUsers = $state(0);
   const pageSize = 10;
@@ -241,6 +244,17 @@
     }
   }
 
+  async function loadUnitKerjaList() {
+    try {
+      const res = await ApiClient.get<{ id: string; nama: string }[]>("/simpeg/unit-kerja", { limit: 1000 });
+      if (res.success && res.data) {
+        unitKerjaList = res.data;
+      }
+    } catch {
+      //
+    }
+  }
+
   async function loadUsers() {
     isLoading = true;
     errorMessage = null;
@@ -253,6 +267,7 @@
       if (searchQuery.trim()) params.search = searchQuery.trim();
       if (filterRole) params.role = filterRole;
       if (filterJenjang) params.jenjang_jabatan = filterJenjang;
+      if (filterUnitKerja) params.unit_kerja_id = filterUnitKerja;
 
       const res = await ApiClient.get<User[]>("/users", params);
       if (res.success && res.data) {
@@ -336,7 +351,12 @@
   }
 
   onMount(() => {
+    const qUnit = page.url.searchParams.get("unit_kerja_id");
+    if (qUnit) {
+      filterUnitKerja = qUnit;
+    }
     loadJabatanList();
+    loadUnitKerjaList();
     loadUsers();
   });
 </script>
@@ -425,6 +445,16 @@
             <option value="JF_TERAMPIL">JF Terampil</option>
             <option value="JF_PEMULA">JF Pemula</option>
           </optgroup>
+        </select>
+      </div>
+
+      <div class="filter-item unit-filter-item">
+        <label for="unit-kerja-filter" class="filter-label">Unit Kerja:</label>
+        <select id="unit-kerja-filter" bind:value={filterUnitKerja} onchange={loadUsers} class="select-input">
+          <option value="">Semua Unit Kerja ({unitKerjaList.length})</option>
+          {#each unitKerjaList as uk}
+            <option value={uk.id}>{uk.nama}</option>
+          {/each}
         </select>
       </div>
     </div>

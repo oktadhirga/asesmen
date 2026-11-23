@@ -23,11 +23,20 @@ export interface User {
   jabatan: string;
   instansi: string;
   unit_kerja: string;
+  unit_kerja_id?: string | null;
   jenjang_jabatan?: JenjangJabatan | string | null;
   jenjang_jabatan_id?: number | null;
   jenjang_jabatan_nama?: string | null;
   created_at: string;
   updated_at?: string;
+}
+
+export interface UnitKerja {
+  id: string;
+  nama: string;
+  created_at: string | null;
+  updated_at: string | null;
+  total_pegawai?: number;
 }
 
 export interface MasterJabatan {

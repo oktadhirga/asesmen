@@ -1,6 +1,6 @@
 import { db } from "../../db/connection";
-import { users, jenjangJabatan } from "../../db/schema";
-import { eq } from "drizzle-orm";
+import { users, jenjangJabatan, unitKerja } from "../../db/schema";
+import { eq, like, and, or, sql, SQL } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 
 export interface SimpegPegawai {
@@ -22,6 +22,18 @@ export interface SimpegPegawai {
   golongan?: string;
   eselon?: string;
   jenis_asn?: string;
+}
+
+export interface SimpegUnitKerja {
+  id: string;
+  nama: string;
+}
+
+export interface UnitKerjaSyncResult {
+  total_fetched: number;
+  inserted: number;
+  updated: number;
+  errors: string[];
 }
 
 export interface SyncResult {
@@ -193,6 +205,7 @@ export class SimpegService {
     const response = await fetch(url.toString(), {
       method: "GET",
       headers,
+      signal: AbortSignal.timeout(4000),
     });
 
     if (!response.ok) {
@@ -222,6 +235,222 @@ export class SimpegService {
   }
 
   /**
+   * Mengambil data master Unit Kerja dari API SIMPEG
+   */
+  static async fetchUnitKerjaFromSimpeg(options?: {
+    offset?: number;
+    limit?: number;
+  }): Promise<{ items: SimpegUnitKerja[]; total_count: number }> {
+    const baseUrl = process.env.SIMPEG_UNIT_KERJA_API_URL || "https://bkdtrenggalek.net/api_tes/unit_kerja";
+    const username = process.env.SIMPEG_API_USER || "";
+    const password = process.env.SIMPEG_API_PASSWORD || "";
+
+    const offset = options?.offset ?? 0;
+    const limit = options?.limit ?? 500;
+
+    const url = new URL(baseUrl);
+    url.searchParams.set("offset", String(offset));
+    url.searchParams.set("limit", String(limit));
+
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+    };
+
+    if (username && password) {
+      const credentials = Buffer.from(`${username}:${password}`).toString("base64");
+      headers["Authorization"] = `Basic ${credentials}`;
+    }
+
+    const response = await fetch(url.toString(), {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(4000),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Gagal menghubungi API Unit Kerja SIMPEG: HTTP ${response.status} ${response.statusText}`);
+    }
+
+    const json = (await response.json()) as {
+      data?: SimpegUnitKerja[];
+      result?: SimpegUnitKerja[];
+      count?: number;
+      [key: string]: any;
+    };
+
+    const count = Number(json.count) || 0;
+
+    if (Array.isArray(json)) {
+      return { items: json, total_count: count || json.length };
+    }
+    if (json && Array.isArray(json.data)) {
+      return { items: json.data, total_count: count || json.data.length };
+    }
+    if (json && Array.isArray(json.result)) {
+      return { items: json.result, total_count: count || json.result.length };
+    }
+
+    return { items: [], total_count: count };
+  }
+
+  /**
+   * Melakukan sinkronisasi penuh seluruh data Unit Kerja dari SIMPEG ke database lokal
+   */
+  static async syncAllUnitKerja(mockItems?: SimpegUnitKerja[]): Promise<UnitKerjaSyncResult> {
+    const syncRes: UnitKerjaSyncResult = {
+      total_fetched: 0,
+      inserted: 0,
+      updated: 0,
+      errors: [],
+    };
+
+    let items: SimpegUnitKerja[] = [];
+    if (mockItems && Array.isArray(mockItems)) {
+      items = mockItems;
+      syncRes.total_fetched = items.length;
+    } else {
+      let offset = 0;
+      const limit = 500;
+      let totalAvailable = Infinity;
+
+      while (offset < totalAvailable) {
+        try {
+          const fetchRes = await this.fetchUnitKerjaFromSimpeg({ offset, limit });
+          totalAvailable = fetchRes.total_count || fetchRes.items.length;
+          items.push(...fetchRes.items);
+          offset += limit;
+          if (fetchRes.items.length === 0) break;
+        } catch (err: any) {
+          syncRes.errors.push(`Gagal mengambil data unit kerja (offset ${offset}): ${err.message}`);
+          break;
+        }
+      }
+      syncRes.total_fetched = items.length;
+    }
+
+    for (const item of items) {
+      try {
+        const id = (item.id || "").trim();
+        const nama = (item.nama || "").trim();
+        if (!id || !nama) continue;
+
+        const [existing] = await db
+          .select({ id: unitKerja.id })
+          .from(unitKerja)
+          .where(eq(unitKerja.id, id));
+
+        if (existing) {
+          await db
+            .update(unitKerja)
+            .set({ nama })
+            .where(eq(unitKerja.id, id));
+          syncRes.updated++;
+        } else {
+          await db.insert(unitKerja).values({ id, nama });
+          syncRes.inserted++;
+        }
+      } catch (err: any) {
+        syncRes.errors.push(`Unit Kerja ID ${item.id}: ${err.message}`);
+      }
+    }
+
+    return syncRes;
+  }
+
+  /**
+   * Mendapatkan Map master unit kerja (id -> nama).
+   * Otomatis melakukan sinkronisasi jika tabel unit_kerja masih kosong.
+   */
+  static async getUnitKerjaMap(): Promise<Map<string, string>> {
+    let rows = await db
+      .select({
+        id: unitKerja.id,
+        nama: unitKerja.nama,
+      })
+      .from(unitKerja);
+
+    // Auto-sync jika tabel master unit_kerja di database lokal masih kosong (hindari outbound call di test runner)
+    if (rows.length === 0 && process.env.NODE_ENV !== "test") {
+      try {
+        await this.syncAllUnitKerja();
+        rows = await db
+          .select({
+            id: unitKerja.id,
+            nama: unitKerja.nama,
+          })
+          .from(unitKerja);
+      } catch (err) {
+        console.warn("Gagal auto-sync master Unit Kerja:", err);
+      }
+    }
+
+    const map = new Map<string, string>();
+    for (const r of rows) {
+      map.set(r.id, r.nama);
+    }
+    return map;
+  }
+
+  /**
+   * Mengambil daftar Unit Kerja tersimpan untuk antarmuka Admin & dropdown filter
+   */
+  static async listUnitKerja(options?: {
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<{
+    data: Array<{
+      id: string;
+      nama: string;
+      created_at: Date | null;
+      updated_at: Date | null;
+      total_pegawai: number;
+    }>;
+    total: number;
+  }> {
+    const page = Math.max(1, Number(options?.page) || 1);
+    const limit = Math.max(1, Math.min(1000, Number(options?.limit) || 50));
+    const offset = (page - 1) * limit;
+
+    const conditions: SQL[] = [];
+    if (options?.search && options.search.trim() !== "") {
+      const q = `%${options.search.trim()}%`;
+      conditions.push(or(like(unitKerja.nama, q), like(unitKerja.id, q))!);
+    }
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+    const [countRes] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(unitKerja)
+      .where(whereClause);
+    const total = Number(countRes?.count || 0);
+
+    const rows = await db
+      .select({
+        id: unitKerja.id,
+        nama: unitKerja.nama,
+        created_at: unitKerja.created_at,
+        updated_at: unitKerja.updated_at,
+        total_pegawai: sql<number>`count(${users.id})`,
+      })
+      .from(unitKerja)
+      .leftJoin(users, eq(unitKerja.id, users.unit_kerja_id))
+      .where(whereClause)
+      .groupBy(unitKerja.id, unitKerja.nama, unitKerja.created_at, unitKerja.updated_at)
+      .orderBy(unitKerja.nama)
+      .limit(limit)
+      .offset(offset);
+
+    return {
+      data: rows.map((r) => ({
+        ...r,
+        total_pegawai: Number(r.total_pegawai || 0),
+      })),
+      total,
+    };
+  }
+
+  /**
    * Melakukan operasi Upsert atomik untuk kumpulan data pegawai
    */
   static async syncBatchPegawai(pegawaiList: SimpegPegawai[]): Promise<SyncResult> {
@@ -232,6 +461,9 @@ export class SimpegService {
         nama: jenjangJabatan.nama,
       })
       .from(jenjangJabatan);
+
+    // Ambil mapping unit kerja untuk standarisasi otomatis
+    const unitKerjaMap = await this.getUnitKerjaMap();
 
     const result: SyncResult = {
       total_fetched: pegawaiList.length,
@@ -251,7 +483,17 @@ export class SimpegService {
 
         const namaLengkap = this.formatNamaLengkap(p);
         const jenjang = this.mapToJenjangJabatan(p, jenjangList);
-        const unitKerja = this.extractUnitKerja(p);
+
+        // Standarisasi Unit Kerja: Cek unit_kerja_id dari SIMPEG ke Map Master
+        const rawUnitKerjaId = (p.unit_kerja_id || "").trim();
+        let resolvedUnitKerjaId: string | null = null;
+        let resolvedUnitKerjaNama: string = this.extractUnitKerja(p);
+
+        if (rawUnitKerjaId && unitKerjaMap.has(rawUnitKerjaId)) {
+          resolvedUnitKerjaId = rawUnitKerjaId;
+          resolvedUnitKerjaNama = unitKerjaMap.get(rawUnitKerjaId)!;
+        }
+
         const cleanJabatan = (p.jabatan_nama || p.jabatan || "-").replace(/\r?\n|\r/g, " ").trim();
 
         // Periksa apakah user sudah ada
@@ -272,7 +514,8 @@ export class SimpegService {
               email: p.email?.trim() || null,
               jabatan: cleanJabatan,
               instansi: "Pemerintah Kabupaten Trenggalek",
-              unit_kerja: unitKerja,
+              unit_kerja: resolvedUnitKerjaNama,
+              unit_kerja_id: resolvedUnitKerjaId,
               jenjang_jabatan_id: jenjang?.id || null,
             })
             .where(eq(users.id, existing.id));
@@ -291,7 +534,8 @@ export class SimpegService {
             role: "PESERTA",
             jabatan: cleanJabatan,
             instansi: "Pemerintah Kabupaten Trenggalek",
-            unit_kerja: unitKerja,
+            unit_kerja: resolvedUnitKerjaNama,
+            unit_kerja_id: resolvedUnitKerjaId,
             jenjang_jabatan_id: jenjang?.id || null,
           });
 

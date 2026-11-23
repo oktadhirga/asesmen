@@ -111,4 +111,72 @@ export const simpegRoute = new Elysia()
           ),
         }
       )
+      .get(
+        "/unit-kerja",
+        async ({ query, set }) => {
+          try {
+            const page = query.page ? Number(query.page) : 1;
+            const limit = query.limit ? Number(query.limit) : 50;
+            const search = query.search;
+
+            const res = await SimpegService.listUnitKerja({
+              page,
+              limit,
+              search,
+            });
+
+            return {
+              success: true,
+              data: res.data,
+              pagination: {
+                total: res.total,
+                page,
+                limit,
+                totalPages: Math.ceil(res.total / limit),
+              },
+            };
+          } catch (err: any) {
+            set.status = 500;
+            return {
+              success: false,
+              message: err.message,
+            };
+          }
+        },
+        {
+          query: t.Object({
+            page: t.Optional(t.String()),
+            limit: t.Optional(t.String()),
+            search: t.Optional(t.String()),
+          }),
+        }
+      )
+      .post(
+        "/unit-kerja/sync",
+        async ({ body, set }) => {
+          try {
+            const mockData = body && (body as any).mockData;
+            const res = await SimpegService.syncAllUnitKerja(mockData);
+
+            return {
+              success: true,
+              message: `Sinkronisasi Unit Kerja selesai: ${res.inserted} baru ditambahkan, ${res.updated} diperbarui.`,
+              data: res,
+            };
+          } catch (err: any) {
+            set.status = 500;
+            return {
+              success: false,
+              message: err.message,
+            };
+          }
+        },
+        {
+          body: t.Optional(
+            t.Object({
+              mockData: t.Optional(t.Array(t.Any())),
+            })
+          ),
+        }
+      )
   );

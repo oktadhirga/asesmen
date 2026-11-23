@@ -12,6 +12,7 @@ export interface SafeUser {
   jabatan: string | null;
   instansi: string | null;
   unit_kerja: string | null;
+  unit_kerja_id?: string | null;
   jenjang_jabatan?: string | null;
   jenjang_jabatan_id?: number | null;
   created_at: Date | null;
@@ -35,6 +36,7 @@ export class AuthService {
         jabatan: users.jabatan,
         instansi: users.instansi,
         unit_kerja: users.unit_kerja,
+        unit_kerja_id: users.unit_kerja_id,
         jenjang_jabatan_id: users.jenjang_jabatan_id,
         jenjang_jabatan: jenjangJabatan.kode,
         created_at: users.created_at,
@@ -70,6 +72,7 @@ export class AuthService {
         jabatan: users.jabatan,
         instansi: users.instansi,
         unit_kerja: users.unit_kerja,
+        unit_kerja_id: users.unit_kerja_id,
         jenjang_jabatan_id: users.jenjang_jabatan_id,
         jenjang_jabatan: jenjangJabatan.kode,
         created_at: users.created_at,

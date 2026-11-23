@@ -22,6 +22,14 @@ export const jenjangJabatan = mysqlTable("jenjang_jabatan", {
   created_at: timestamp("created_at").defaultNow(),
 });
 
+// 1b. Unit Kerja (Organisasi / Perangkat Daerah dari SIMPEG)
+export const unitKerja = mysqlTable("unit_kerja", {
+  id: varchar("id", { length: 50 }).primaryKey(), // e.g. "0100000000", "1000000000"
+  nama: varchar("nama", { length: 255 }).notNull(),
+  created_at: timestamp("created_at").defaultNow(),
+  updated_at: timestamp("updated_at").defaultNow().onUpdateNow(),
+});
+
 // 2. Users (ASN & Admin/Asesor)
 export const users = mysqlTable(
   "users",
@@ -35,6 +43,7 @@ export const users = mysqlTable(
     jabatan: varchar("jabatan", { length: 255 }),
     instansi: varchar("instansi", { length: 255 }),
     unit_kerja: varchar("unit_kerja", { length: 255 }),
+    unit_kerja_id: varchar("unit_kerja_id", { length: 50 }),
     jenjang_jabatan_id: int("jenjang_jabatan_id"),
     created_at: timestamp("created_at").defaultNow(),
   },
@@ -43,6 +52,11 @@ export const users = mysqlTable(
       name: "fk_users_jenjang",
       columns: [table.jenjang_jabatan_id],
       foreignColumns: [jenjangJabatan.id],
+    }),
+    foreignKey({
+      name: "fk_users_unit_kerja",
+      columns: [table.unit_kerja_id],
+      foreignColumns: [unitKerja.id],
     }),
   ]
 );
@@ -214,6 +228,10 @@ export const usersRelations = relations(users, ({ one, many }) => ({
     fields: [users.jenjang_jabatan_id],
     references: [jenjangJabatan.id],
   }),
+  unitKerja: one(unitKerja, {
+    fields: [users.unit_kerja_id],
+    references: [unitKerja.id],
+  }),
   participants: many(sessionParticipants),
 }));
 
@@ -272,6 +290,10 @@ export const questionOptionsRelations = relations(questionOptions, ({ one }) => 
     fields: [questionOptions.question_id],
     references: [questions.id],
   }),
+}));
+
+export const unitKerjaRelations = relations(unitKerja, ({ many }) => ({
+  users: many(users),
 }));
 
 export const assessmentSessionsRelations = relations(
