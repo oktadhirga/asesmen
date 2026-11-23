@@ -6,7 +6,7 @@ import { usersRoute } from "../../../src/modules/users/users.route";
 import { seedDatabase } from "../../../src/db/seed";
 import { db } from "../../../src/db/connection";
 import { users } from "../../../src/db/schema";
-import { inArray } from "drizzle-orm";
+import { inArray, eq } from "drizzle-orm";
 
 const TEST_NIPS = [
   "199201012022011005",
@@ -299,6 +299,51 @@ describe("Modul Users (CRUD ASN & Asesor) — TDD Tahap 4", () => {
       expect(json.data.nama).toBe("Budi Santoso, M.Si");
       expect(json.data.jenjang_jabatan).toBe("PENGAWAS");
       expect(json.data.jabatan).toBe("Kepala Sub Bagian Tata Usaha");
+    });
+
+    it("harus berhasil mengubah role pengguna lain menjadi ADMIN", async () => {
+      // Ambil salah satu user peserta
+      const [peserta] = await db
+        .select()
+        .from(users)
+        .where(eq(users.nip, "199401012021011009"));
+
+      const res = await app.handle(
+        new Request(`http://localhost/api/users/${peserta.id}`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify({
+            role: "ADMIN",
+          }),
+        })
+      );
+
+      expect(res.status).toBe(200);
+      const json = (await res.json()) as any;
+      expect(json.data.role).toBe("ADMIN");
+    });
+
+    it("harus menolak admin yang mencoba menurunkan role akunnya sendiri ke PESERTA (400 Bad Request)", async () => {
+      const res = await app.handle(
+        new Request(`http://localhost/api/users/${adminId}`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify({
+            role: "PESERTA",
+          }),
+        })
+      );
+
+      expect(res.status).toBe(400);
+      const json = (await res.json()) as any;
+      expect(json.success).toBe(false);
+      expect(json.message).toContain("tidak dapat menurunkan role akun Anda sendiri");
     });
   });
 

@@ -127,10 +127,19 @@ export const usersRoute = new Elysia()
       // 4. PUT /api/users/:id (Perbarui Data Pegawai)
       .put(
         "/:id",
-        async ({ params, body, set }) => {
+        async ({ params, body, user, set }) => {
           try {
+            const targetId = Number(params.id);
+            if (user && user.id === targetId && body.role && body.role !== "ADMIN") {
+              set.status = 400;
+              return {
+                success: false,
+                message: "Anda tidak dapat menurunkan role akun Anda sendiri menjadi Peserta demi keamanan",
+              };
+            }
+
             const updated = await UsersService.updateUser(
-              Number(params.id),
+              targetId,
               {
                 ...body,
                 jenjang_jabatan_id:

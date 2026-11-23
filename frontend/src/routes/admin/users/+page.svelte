@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { ApiClient } from "../../../lib/api/client";
   import { Card, Badge, Button, Input, Modal, Alert } from "../../../lib/components/ui";
+  import { auth } from "../../../lib/stores/auth.svelte";
   import type { User, Role, JenjangJabatan, MasterJabatan } from "../../../lib/types";
 
   let users = $state<User[]>([]);
@@ -53,6 +54,74 @@
   let newUnitKerja = $state("");
   let newInstansi = $state("Pemerintah Kabupaten Trenggalek");
   let newJenjang = $state<string>("PELAKSANA");
+
+  // Modal Edit Pegawai & Ubah Role
+  let isEditModalOpen = $state(false);
+  let editUserId = $state<number | null>(null);
+  let editNip = $state("");
+  let editNama = $state("");
+  let editEmail = $state("");
+  let editRole = $state<Role>("PESERTA");
+  let editJabatan = $state("");
+  let editUnitKerja = $state("");
+  let editInstansi = $state("Pemerintah Kabupaten Trenggalek");
+  let editJenjang = $state<string>("PELAKSANA");
+  let editPassword = $state("");
+
+  function openEditModal(user: User) {
+    editUserId = user.id;
+    editNip = user.nip;
+    editNama = user.nama;
+    editEmail = user.email || "";
+    editRole = user.role;
+    editJabatan = user.jabatan || "";
+    editUnitKerja = user.unit_kerja || "";
+    editInstansi = user.instansi || "Pemerintah Kabupaten Trenggalek";
+    editJenjang = user.jenjang_jabatan || "PELAKSANA";
+    editPassword = "";
+    isEditModalOpen = true;
+  }
+
+  async function handleUpdateUser() {
+    if (!editUserId) return;
+    if (!editNama.trim()) {
+      errorMessage = "Nama lengkap wajib diisi.";
+      return;
+    }
+
+    isSubmitting = true;
+    errorMessage = null;
+
+    try {
+      const payload: Record<string, any> = {
+        nama: editNama.trim(),
+        email: editEmail.trim() || null,
+        role: editRole,
+        jabatan: editJabatan.trim(),
+        unit_kerja: editUnitKerja.trim(),
+        instansi: editInstansi.trim(),
+        jenjang_jabatan: editJenjang,
+      };
+
+      if (editPassword.trim()) {
+        payload.password = editPassword.trim();
+      }
+
+      const res = await ApiClient.put<User>(`/users/${editUserId}`, payload);
+
+      if (res.success && res.data) {
+        successMessage = `Data pegawai ${res.data.nama} (Role: ${res.data.role}) berhasil diperbarui.`;
+        isEditModalOpen = false;
+        await loadUsers();
+      } else {
+        errorMessage = res.message || "Gagal memperbarui data pegawai.";
+      }
+    } catch (err: any) {
+      errorMessage = err.message || "Terjadi kesalahan saat memperbarui pegawai.";
+    } finally {
+      isSubmitting = false;
+    }
+  }
 
   // Modal Sinkronisasi SIMPEG BKD Trenggalek (1-Klik Bertahap)
   let isSimpegModalOpen = $state(false);
@@ -411,14 +480,23 @@
                   </Badge>
                 </td>
                 <td>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onclick={() => handleDeleteUser(u)}
-                    class="btn-delete"
-                  >
-                    Hapus
-                  </Button>
+                  <div class="row-actions">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onclick={() => openEditModal(u)}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onclick={() => handleDeleteUser(u)}
+                      class="btn-delete"
+                    >
+                      Hapus
+                    </Button>
+                  </div>
                 </td>
               </tr>
             {/each}
@@ -531,6 +609,118 @@
     </Button>
     <Button variant="gold" onclick={handleCreateUser} isLoading={isSubmitting}>
       {isSubmitting ? "Menyimpan..." : "Simpan Pegawai"}
+    </Button>
+  {/snippet}
+</Modal>
+
+<!-- Modal Edit Pegawai ASN & Ubah Role -->
+<Modal
+  bind:isOpen={isEditModalOpen}
+  title="Edit Pegawai & Ubah Hak Akses (Role)"
+  size="md"
+>
+  <form onsubmit={(e) => { e.preventDefault(); handleUpdateUser(); }} class="modal-form">
+    <Input
+      label="Nomor Induk Pegawai (NIP)"
+      type="text"
+      value={editNip}
+      disabled
+      helperText="NIP terikat dengan integritas data asesmen & SIMPEG"
+    />
+
+    <Input
+      label="Nama Lengkap & Gelar"
+      type="text"
+      required
+      bind:value={editNama}
+      disabled={isSubmitting}
+    />
+
+    <div class="form-row">
+      <Input
+        label="Email Pegawai"
+        type="email"
+        bind:value={editEmail}
+        disabled={isSubmitting}
+      />
+
+      <Input
+        label="Kata Sandi Baru (Opsional)"
+        type="text"
+        bind:value={editPassword}
+        disabled={isSubmitting}
+        placeholder="Kosongkan jika sandi tetap"
+        helperText="Isi hanya jika ingin mereset sandi"
+      />
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label for="edit-user-role" class="input-label">Role Akses:</label>
+        <select
+          id="edit-user-role"
+          bind:value={editRole}
+          class="select-input full-width"
+          disabled={isSubmitting || (auth.user?.id === editUserId)}
+        >
+          <option value="PESERTA">Peserta Ujian ASN</option>
+          <option value="ADMIN">Administrator / Asesor</option>
+        </select>
+        {#if auth.user?.id === editUserId}
+          <small class="helper-text-warning">⚠️ Tidak dapat menurunkan role akun sendiri demi keamanan</small>
+        {/if}
+      </div>
+
+      <div class="form-group">
+        <label for="edit-user-jenjang" class="input-label">Jenjang Jabatan ASN:</label>
+        <select id="edit-user-jenjang" bind:value={editJenjang} class="select-input full-width" disabled={isSubmitting}>
+          <optgroup label="Jabatan Pimpinan Tinggi">
+            <option value="JPT_UTAMA">JPT Utama</option>
+            <option value="JPT_MADYA">JPT Madya</option>
+            <option value="JPT_PRATAMA">JPT Pratama</option>
+          </optgroup>
+          <optgroup label="Jabatan Administrasi">
+            <option value="ADMINISTRATOR">Jabatan Administrator</option>
+            <option value="PENGAWAS">Jabatan Pengawas</option>
+            <option value="PELAKSANA">Jabatan Pelaksana</option>
+          </optgroup>
+          <optgroup label="Jabatan Fungsional Keahlian">
+            <option value="JF_AHLI_UTAMA">JF Ahli Utama</option>
+            <option value="JF_AHLI_MADYA">JF Ahli Madya</option>
+            <option value="JF_AHLI_MUDA">JF Ahli Muda</option>
+            <option value="JF_AHLI_PERTAMA">JF Ahli Pertama</option>
+          </optgroup>
+          <optgroup label="Jabatan Fungsional Keterampilan">
+            <option value="JF_PENYELIA">JF Penyelia</option>
+            <option value="JF_MAHIR">JF Mahir</option>
+            <option value="JF_TERAMPIL">JF Terampil</option>
+            <option value="JF_PEMULA">JF Pemula</option>
+          </optgroup>
+        </select>
+      </div>
+    </div>
+
+    <Input
+      label="Jabatan Saat Ini"
+      placeholder="Contoh: Analis Kebijakan Ahli Muda"
+      bind:value={editJabatan}
+      disabled={isSubmitting}
+    />
+
+    <Input
+      label="Unit Kerja (OPD)"
+      placeholder="Contoh: Dinas Pendidikan Kabupaten Trenggalek"
+      bind:value={editUnitKerja}
+      disabled={isSubmitting}
+    />
+  </form>
+
+  {#snippet footer()}
+    <Button variant="secondary" onclick={() => (isEditModalOpen = false)} disabled={isSubmitting}>
+      Batal
+    </Button>
+    <Button variant="gold" onclick={handleUpdateUser} isLoading={isSubmitting}>
+      {isSubmitting ? "Menyimpan Perubahan..." : "Simpan Perubahan"}
     </Button>
   {/snippet}
 </Modal>
@@ -1069,5 +1259,18 @@
     border-top-color: var(--color-brand-primary);
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
+  }
+
+  .row-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .helper-text-warning {
+    font-size: 11px;
+    color: #b45309;
+    margin-top: 4px;
+    line-height: 1.3;
   }
 </style>

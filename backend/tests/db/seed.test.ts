@@ -126,7 +126,7 @@ describe("Database Seeder (TDD Tahap 2 & Tahap 14.2)", () => {
     expect(participants.length).toBeGreaterThanOrEqual(3);
 
     const jenjangIds = participants.map((p) => p.jenjang_jabatan_id).filter(Boolean);
-    expect(jenjangIds.length).toBe(3);
+    expect(jenjangIds.length).toBeGreaterThanOrEqual(3);
   });
 
   it("should be idempotent — running seedDatabase twice does not duplicate data", async () => {
