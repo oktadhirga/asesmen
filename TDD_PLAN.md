@@ -1096,6 +1096,74 @@ it("harus menyajikan soal level 2 ketika sesi asesmen ditargetkan untuk jenjang 
 
 ---
 
+## Tahap 19: Integrasi API SIMPEG BKD Trenggalek (Sinkronisasi & Pemetaan Jenjang ASN)
+
+> **Tujuan**: Mengintegrasikan sistem dengan API SIMPEG BKD Trenggalek (`https://bkdtrenggalek.net/api_tes/pegawai`) untuk sinkronisasi data master pegawai secara on-demand, memetakan secara cerdas eselon & jabatan fungsional ke 14 jenjang jabatan ASN PermenPANRB 38/2017, serta menerapkan operasi Upsert yang aman terhadap riwayat ujian dan password pegawai.
+
+### 19.1: Modul Service & Auto-Mapping SIMPEG (`SimpegService`)
+
+**Ringkasan Tugas**  
+1. Membuat `backend/src/modules/simpeg/simpeg.service.ts` yang menangani koneksi ke API SIMPEG dengan HTTP Basic Auth.
+2. Mengimplementasikan parsing struktur data pegawai SIMPEG (`nip`, `nama_lengkap`, `gelar_depan`, `gelar_belakang`, `jabatan`, `jabatan_nama`, `eselon`, `golongan`).
+3. Mengembangkan algoritma pemetaan cerdas `mapToJenjangJabatan(pegawai, jenjangList)`:
+   - Eselon II $\rightarrow$ `JPT_PRATAMA`, Eselon III $\rightarrow$ `ADMINISTRATOR`, Eselon IV $\rightarrow$ `PENGAWAS`.
+   - Jabatan Fungsional: Ahli Utama $\rightarrow$ `JF_AHLI_UTAMA`, Ahli Madya $\rightarrow$ `JF_AHLI_MADYA`, Ahli Muda $\rightarrow$ `JF_AHLI_MUDA`, Ahli Pertama $\rightarrow$ `JF_AHLI_PERTAMA`, Penyelia $\rightarrow$ `JF_PENYELIA`, Mahir $\rightarrow$ `JF_MAHIR`, Terampil $\rightarrow$ `JF_TERAMPIL`, Pemula $\rightarrow$ `JF_PEMULA`.
+   - Default non-eselon / pelaksana $\rightarrow$ `PELAKSANA`.
+4. Menerapkan operasi Upsert atomik:
+   - Jika NIP sudah ada: update nama, jabatan, unit_kerja, jenjang_jabatan_id tanpa menyentuh password_hash dan riwayat ujian.
+   - Jika NIP baru: insert user baru role `PESERTA` dengan password default NIP terenkripsi Bcrypt.
+5. Menuliskan pengujian TDD di `backend/tests/modules/simpeg/simpeg.test.ts`.
+
+**Target File**  
+- `backend/src/modules/simpeg/simpeg.service.ts`
+- `backend/tests/modules/simpeg/simpeg.test.ts`
+
+**Kriteria Keberhasilan / Acceptance Criteria**  
+- [x] Pengujian TDD Red terpicu sebelum implementasi service.
+- [x] Service berhasil memetakan contoh data SIMPEG (misal: "Guru Ahli Madya" ke `JF_AHLI_MADYA`).
+- [x] Operasi Upsert berhasil memasukkan pegawai baru dan mengupdate pegawai eksisting tanpa merusak data riwayat ujian.
+- [x] Seluruh test unit `simpeg.test.ts` lulus 100%.
+
+---
+
+### 19.2: Endpoint REST API SIMPEG (`simpegRoute`)
+
+**Ringkasan Tugas**  
+1. Membuat route `backend/src/modules/simpeg/simpeg.route.ts` dengan guard `requireAdmin`.
+2. Mendaftarkan endpoint:
+   - `GET /api/simpeg/preview`: Mengambil sampel data pegawai dari SIMPEG dengan status pemetaan jenjang.
+   - `POST /api/simpeg/sync`: Memicu proses sinkronisasi batch/paginasi dan mengembalikan rekapitulasi `{ total_fetched, inserted, updated, skipped, errors }`.
+3. Mendaftarkan `simpegRoute` di `backend/src/index.ts`.
+
+**Target File**  
+- `backend/src/modules/simpeg/simpeg.route.ts`
+- `backend/src/index.ts`
+
+**Kriteria Keberhasilan / Acceptance Criteria**  
+- [x] Endpoint `POST /api/simpeg/sync` dan `GET /api/simpeg/preview` terproteksi khusus role `ADMIN` (403 untuk peserta).
+- [x] Endpoint mengembalikan format respon standar `ApiResponse`.
+
+---
+
+### 19.3: Frontend Admin Sinkronisasi SIMPEG (`/admin/users`)
+
+**Ringkasan Tugas**  
+1. Menambahkan tombol aksi **"Sinkronisasi SIMPEG"** pada header [admin/users/+page.svelte](file:///d:/Development/assessment/frontend/src/routes/admin/users/+page.svelte).
+2. Membuat modal dialog sinkronisasi SIMPEG dengan indikator progres pemuatan (loading state).
+3. Menampilkan notifikasi banner ringkasan hasil sinkronisasi (jumlah pegawai baru ditambahkan dan diperbarui).
+4. Auto-refresh daftar tabel pegawai setelah sinkronisasi berhasil.
+
+**Target File**  
+- `frontend/src/routes/admin/users/+page.svelte`
+
+**Kriteria Keberhasilan / Acceptance Criteria**  
+- [x] Tombol "Sinkronisasi SIMPEG" tampil proporsional di samping "+ Tambah Pegawai".
+- [x] Modal menampilkan opsi sinkronisasi dan status proses saat berjalan.
+- [x] Hasil sinkronisasi langsung memperbarui tabel pegawai secara reaktif.
+- [x] `bun run check` lolos dengan 0 error dan 0 warning.
+
+---
+
 ## Dependency Graph (Urutan Eksekusi Master)
 
 ```mermaid
@@ -1119,6 +1187,7 @@ graph TD
     T15 --> T16["Tahap 16: Refaktor Token Sesi Kolektif (1 Sesi = 1 Token)"]
     T16 --> T17["Tahap 17: Filter Butir Soal Sesuai Target Level Sesi"]
     T17 --> T18["Tahap 18: Perbaikan Matriks Standar Level & Filter Kelompok"]
+    T18 --> T19["Tahap 19: Integrasi API SIMPEG BKD Trenggalek"]
 
     style T1 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
     style T8 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
@@ -1128,7 +1197,8 @@ graph TD
     style T15 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
     style T16 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
     style T17 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
-    style T18 fill:#14532d,color:#ffffff,stroke:#22c55e
+    style T18 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
+    style T19 fill:#14532d,color:#ffffff,stroke:#22c55e
 ```
 
-> **Catatan Fase**: Tahap 1 s.d. 15 mencakup fondasi lengkap, kalkulasi standar kamus ASN, dan perapian navigasi. Tahap 16 menyempurnakan alur operasional ujian di ruangan asesmen dengan model 1 token bersama per sesi. Tahap 17 menyempurnakan ketepatan psikometrik & relevansi tugas jabatan dengan menyaring soal ujian agar strictly sesuai target level jenjang sesi asesmen serta melengkapi bank soal Level 1. Tahap 18 memastikan katalog Matriks Standar Level 14 jenjang dan filter kelompok jabatan di admin berfungsi sempurna secara visual dan interaktif.
+> **Catatan Fase**: Tahap 1 s.d. 18 mencakup seluruh fondasi sistem CAT asesmen kompetensi ASN, 9 dimensi PermenPANRB 38/2017, kalkulasi JPM dinamis, isolasi soal per target level, dan perapian visual. Tahap 19 menghubungkan aplikasi secara langsung dengan sumber data kepegawaian resmi (API SIMPEG BKD Trenggalek).

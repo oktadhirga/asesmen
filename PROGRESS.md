@@ -29,6 +29,7 @@
 | **16** | Model Token Sesi Kolektif (1 Sesi = 1 Token) | ✅ Selesai | — | Refaktor token ujian menjadi 1 token bersama per sesi (format 6 karakter kapital misal `TRG83K`), Banner Token Sesi Aktif di proctoring admin, fitur Salin Token, Refresh Token, Mode Proyektor Layar Penuh CAT, perapian menu navbar admin, dan modal input token peserta. |
 | **17** | Filter Butir Soal Sesuai Target Level Sesi | ✅ Selesai | — | Penyaringan butir soal SJT di engine ujian (`ExamsService.getExamQuestions`) berdasarkan target level jenjang sesi asesmen (`jenjang_jabatan.level_standar_umum`), penambahan 18 butir soal SJT realistis khusus Level 1 (mencakup seluruh 9 dimensi PermenPANRB No. 38/2017), serta pengujian unit TDD validasi isolasi level soal. |
 | **18** | Perbaikan Matriks Standar Level & Filter Kelompok Jabatan | ✅ Selesai | — | Normalisasi perbandingan string kelompok jabatan pada dropdown filter (`JPT`, `ADMINISTRASI`, `JF_KEAHLIAN`, `JF_KETERAMPILAN`), penyesuaian mapping atribut `kode_kompetensi` dari API, penambahan endpoint batch `GET /api/jabatan/standards` (126 matriks sekaligus), dan optimasi fetch matriks dengan `Promise.all` fallback. |
+| **19** | Integrasi API SIMPEG BKD Trenggalek | ✅ Selesai | — | Integrasi sinkronisasi data master pegawai on-demand dari API SIMPEG BKD Trenggalek (`https://bkdtrenggalek.net/api_tes/pegawai`) dengan Basic Auth, pemetaan cerdas gelar, eselon & jabatan fungsional ke 14 jenjang ASN PermenPANRB 38/2017, operasi Upsert aman (password & riwayat ujian terjaga), serta tombol & modal sinkronisasi interaktif di portal Admin. |
 
 ---
 
@@ -278,6 +279,24 @@ Database MySQL `ases_men` telah memiliki 11 tabel fisik (7 tabel inti + 4 tabel 
   - Modal overlay layar penuh bergaya proyektor ruangan CAT dengan jam digital real-time dan teks token berukuran besar untuk diproyeksikan ke dinding/layar ruang ujian.
   - Dashboard peserta diperbarui memandu pengisian token sesi dari pengawas ruangan.
 
+### 16. Integrasi API SIMPEG BKD Trenggalek (Tahap 19)
+- **Konektivitas & Autentikasi API**:
+  - Dukungan HTTP Basic Auth terenkripsi Base64 melalui kredensial lingkungan `SIMPEG_API_USER` dan `SIMPEG_API_PASSWORD`.
+  - Penarikan data berpaginasi (`?page=...&limit=...`) langsung dari `https://bkdtrenggalek.net/api_tes/pegawai`.
+- **Engine Pemetaan Cerdas (`SimpegService`)**:
+  - Perapian nama lengkap pegawai beserta gelar depan dan gelar belakang (`SimpegService.formatNamaLengkap`).
+  - Pemetaan otomatis atribut `eselon` dan `jabatan_nama` ke 14 Jenjang Jabatan PermenPANRB No. 38 Tahun 2017:
+    - Eselon II $\rightarrow$ `JPT_PRATAMA`, Eselon III $\rightarrow$ `ADMINISTRATOR`, Eselon IV $\rightarrow$ `PENGAWAS`.
+    - Jabatan Fungsional: Ahli Utama $\rightarrow$ `JF_AHLI_UTAMA`, Ahli Madya $\rightarrow$ `JF_AHLI_MADYA`, Ahli Muda $\rightarrow$ `JF_AHLI_MUDA`, Ahli Pertama $\rightarrow$ `JF_AHLI_PERTAMA`, Penyelia $\rightarrow$ `JF_PENYELIA`, Mahir $\rightarrow$ `JF_MAHIR`, Terampil $\rightarrow$ `JF_TERAMPIL`, Pemula $\rightarrow$ `JF_PEMULA`.
+    - Pelaksana/non-eselon umum $\rightarrow$ `PELAKSANA`.
+  - Ekstraksi otomatis nama unit kerja dari string deskripsi jabatan SIMPEG.
+- **Operasi Upsert Aman**:
+  - Pegawai eksisting: memperbarui nama, jabatan, unit kerja, dan pemetaan jenjang tanpa mereset `password_hash` akun dan tanpa mengganggu catatan riwayat ujian peserta.
+  - Pegawai baru: membuat akun role `PESERTA` dengan password default NIP terenkripsi Bcrypt.
+- **REST API & Antarmuka Admin**:
+  - Endpoint `POST /api/simpeg/sync` dan `GET /api/simpeg/preview` diproteksi guard `requireAdmin`.
+  - Tombol aksi **"Sinkronisasi SIMPEG"** pada header Master Pegawai (`/admin/users`) dengan modal konfirmasi batch, progress loading, dan grid statistik hasil (*Total Ditarik, Pegawai Baru, Diperbarui, Dilewati*).
+
 ---
 
 ## Status Pengujian Otomatis (TDD Suite)
@@ -297,8 +316,9 @@ tests/modules/exams/exams.test.ts                    10 pass (384 expect calls)
 tests/modules/reports/reports.test.ts                 8 pass (99 expect calls)
 tests/modules/reports/reports-standar-jabatan.test.ts 3 pass (4 expect calls)
 tests/modules/jabatan/jabatan.test.ts                11 pass (45 expect calls)
+tests/modules/simpeg/simpeg.test.ts                   9 pass (30 expect calls)
 tests/integration/e2e-assessment-lifecycle.test.ts   24 pass (351 expect calls)
 ---------------------------------------------------------------------------------
-Total                                               145 pass, 0 fail (1515 assertions)
+Total                                               157 pass, 0 fail (1511 assertions)
 TypeScript / Svelte Compilation                       0 errors, 0 warnings (Exit code 0)
 ```

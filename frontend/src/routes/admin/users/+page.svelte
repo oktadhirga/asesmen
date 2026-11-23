@@ -54,6 +54,57 @@
   let newInstansi = $state("Pemerintah Kabupaten Trenggalek");
   let newJenjang = $state<string>("PELAKSANA");
 
+  // Modal Sinkronisasi SIMPEG BKD Trenggalek
+  let isSimpegModalOpen = $state(false);
+  let isSyncingSimpeg = $state(false);
+  let simpegPage = $state(1);
+  let simpegLimit = $state(50);
+  let simpegSyncResult = $state<{
+    total_fetched: number;
+    inserted: number;
+    updated: number;
+    skipped: number;
+    errors: string[];
+  } | null>(null);
+  let simpegError = $state<string | null>(null);
+
+  function openSimpegModal() {
+    isSimpegModalOpen = true;
+    simpegSyncResult = null;
+    simpegError = null;
+  }
+
+  async function handleSyncSimpeg() {
+    isSyncingSimpeg = true;
+    simpegError = null;
+    simpegSyncResult = null;
+
+    try {
+      const res = await ApiClient.post<{
+        total_fetched: number;
+        inserted: number;
+        updated: number;
+        skipped: number;
+        errors: string[];
+      }>("/simpeg/sync", {
+        page: simpegPage,
+        limit: simpegLimit,
+      });
+
+      if (res.success && res.data) {
+        simpegSyncResult = res.data;
+        successMessage = `Sinkronisasi SIMPEG selesai: ${res.data.inserted} data baru ditambahkan, ${res.data.updated} diperbarui.`;
+        await loadUsers();
+      } else {
+        simpegError = res.message || "Gagal melakukan sinkronisasi data SIMPEG.";
+      }
+    } catch (err: any) {
+      simpegError = err.message || "Terjadi kesalahan saat sinkronisasi SIMPEG.";
+    } finally {
+      isSyncingSimpeg = false;
+    }
+  }
+
   async function loadJabatanList() {
     try {
       const res = await ApiClient.get<MasterJabatan[]>("/jabatan");
@@ -189,9 +240,14 @@
           <h3>Data Pegawai ASN &amp; Asesor</h3>
           <p class="section-desc">Pemerintah Kabupaten Trenggalek (Total: {totalUsers} Pegawai)</p>
         </div>
-        <Button variant="gold" size="md" onclick={openCreateModal}>
-          + Tambah Pegawai Baru
-        </Button>
+        <div class="header-buttons">
+          <Button variant="outline" size="md" onclick={openSimpegModal}>
+            🔄 Sinkronisasi SIMPEG
+          </Button>
+          <Button variant="gold" size="md" onclick={openCreateModal}>
+            + Tambah Pegawai Baru
+          </Button>
+        </div>
       </div>
     {/snippet}
 
@@ -423,6 +479,109 @@
   {/snippet}
 </Modal>
 
+<!-- Modal Sinkronisasi SIMPEG BKD Trenggalek -->
+<Modal
+  isOpen={isSimpegModalOpen}
+  title="Sinkronisasi Data Pegawai dari SIMPEG BKD Trenggalek"
+  onClose={() => (isSimpegModalOpen = false)}
+>
+  <div class="simpeg-modal-content">
+    <p class="simpeg-info-text">
+      Fitur ini akan menarik data pegawai dari API resmi SIMPEG BKD Trenggalek (<code>https://bkdtrenggalek.net/api_tes/pegawai</code>)
+      dan memetakan secara otomatis ke <strong>14 Jenjang Jabatan PermenPANRB No. 38 Tahun 2017</strong>.
+    </p>
+
+    {#if simpegError}
+      <Alert variant="error" dismissible onDismiss={() => (simpegError = null)}>
+        {simpegError}
+      </Alert>
+    {/if}
+
+    {#if simpegSyncResult}
+      <div class="sync-result-box">
+        <h4 class="sync-result-title">✅ Hasil Sinkronisasi:</h4>
+        <div class="sync-stat-grid">
+          <div class="sync-stat-card">
+            <span class="sync-stat-num">{simpegSyncResult.total_fetched}</span>
+            <span class="sync-stat-label">Total Ditarik</span>
+          </div>
+          <div class="sync-stat-card stat-success">
+            <span class="sync-stat-num">+{simpegSyncResult.inserted}</span>
+            <span class="sync-stat-label">Pegawai Baru</span>
+          </div>
+          <div class="sync-stat-card stat-warning">
+            <span class="sync-stat-num">{simpegSyncResult.updated}</span>
+            <span class="sync-stat-label">Diperbarui</span>
+          </div>
+          <div class="sync-stat-card">
+            <span class="sync-stat-num">{simpegSyncResult.skipped}</span>
+            <span class="sync-stat-label">Dilewati</span>
+          </div>
+        </div>
+
+        {#if simpegSyncResult.errors.length > 0}
+          <div class="sync-error-log">
+            <strong>Catatan / Error ({simpegSyncResult.errors.length}):</strong>
+            <ul>
+              {#each simpegSyncResult.errors as err}
+                <li>{err}</li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
+      </div>
+    {:else}
+      <div class="simpeg-options-form">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="simpeg-page" class="input-label">Halaman API (Page):</label>
+            <input
+              id="simpeg-page"
+              type="number"
+              min="1"
+              bind:value={simpegPage}
+              disabled={isSyncingSimpeg}
+              class="search-input-field full-width"
+            />
+          </div>
+          <div class="form-group">
+            <label for="simpeg-limit" class="input-label">Batas Pegawai per Batch (Limit):</label>
+            <input
+              id="simpeg-limit"
+              type="number"
+              min="1"
+              max="200"
+              bind:value={simpegLimit}
+              disabled={isSyncingSimpeg}
+              class="search-input-field full-width"
+            />
+          </div>
+        </div>
+
+        <div class="simpeg-rules-notice">
+          <strong>Kebijakan Sinkronisasi:</strong>
+          <ul>
+            <li><strong>Upsert Aman:</strong> Pegawai yang sudah ada di database hanya akan diperbarui informasi jabatan dan unit kerjanya; riwayat ujian dan kata sandi akun tidak akan terganggu.</li>
+            <li><strong>Pegawai Baru:</strong> Dibuatkan akun peserta dengan kata sandi default <em>18-digit NIP</em>.</li>
+            <li><strong>Pemetaan Jenjang Otomatis:</strong> Eselon II (JPT Pratama), Eselon III (Administrator), Eselon IV (Pengawas), dan Jabatan Fungsional dipetakan otomatis ke standar PermenPANRB 38/2017.</li>
+          </ul>
+        </div>
+      </div>
+    {/if}
+  </div>
+
+  {#snippet footer()}
+    <Button variant="secondary" onclick={() => (isSimpegModalOpen = false)} disabled={isSyncingSimpeg}>
+      {simpegSyncResult ? "Tutup" : "Batal"}
+    </Button>
+    {#if !simpegSyncResult}
+      <Button variant="gold" onclick={handleSyncSimpeg} isLoading={isSyncingSimpeg}>
+        {isSyncingSimpeg ? "Menghubungi SIMPEG & Menyimpan..." : "Mulai Tarik Data SIMPEG"}
+      </Button>
+    {/if}
+  {/snippet}
+</Modal>
+
 <style>
   .users-page {
     display: flex;
@@ -574,5 +733,116 @@
 
   @keyframes spin {
     to { transform: rotate(360deg); }
+  }
+
+  .header-buttons {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+  }
+
+  .simpeg-modal-content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .simpeg-info-text {
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+    line-height: 1.5;
+  }
+
+  .simpeg-rules-notice {
+    background-color: var(--color-bg-subtle);
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-md);
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+  }
+
+  .simpeg-rules-notice ul {
+    margin-top: var(--space-2);
+    margin-bottom: 0;
+    padding-left: var(--space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .sync-result-box {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .sync-result-title {
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-bold);
+    color: var(--color-brand-primary);
+    margin: 0;
+  }
+
+  .sync-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: var(--space-2);
+  }
+
+  .sync-stat-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-3) var(--space-2);
+    background-color: var(--color-bg-subtle);
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-md);
+  }
+
+  .sync-stat-card.stat-success {
+    background-color: #ecfdf5;
+    border-color: #a7f3d0;
+  }
+
+  .sync-stat-card.stat-success .sync-stat-num {
+    color: #059669;
+  }
+
+  .sync-stat-card.stat-warning {
+    background-color: #fffbeb;
+    border-color: #fde68a;
+  }
+
+  .sync-stat-card.stat-warning .sync-stat-num {
+    color: #d97706;
+  }
+
+  .sync-stat-num {
+    font-size: var(--font-size-lg);
+    font-weight: var(--font-weight-bold);
+    color: var(--color-text-main);
+  }
+
+  .sync-stat-label {
+    font-size: 11px;
+    color: var(--color-text-subtle);
+    margin-top: 2px;
+  }
+
+  .sync-error-log {
+    background-color: #fef2f2;
+    border: 1px solid #fecaca;
+    border-radius: var(--radius-md);
+    padding: var(--space-3);
+    font-size: var(--font-size-xs);
+    color: #b91c1c;
+  }
+
+  .sync-error-log ul {
+    margin: var(--space-1) 0 0 0;
+    padding-left: var(--space-4);
   }
 </style>

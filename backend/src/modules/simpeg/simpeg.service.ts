@@ -1,0 +1,260 @@
+import { db } from "../../db/connection";
+import { users, jenjangJabatan } from "../../db/schema";
+import { eq } from "drizzle-orm";
+import bcrypt from "bcryptjs";
+
+export interface SimpegPegawai {
+  id: string;
+  nip: string;
+  nama_lengkap: string;
+  gelar_depan?: string;
+  gelar_belakang?: string;
+  email?: string;
+  telepon?: string;
+  alamat?: string;
+  tempat_lahir?: string;
+  tanggal_lahir?: string;
+  unit_kerja_id?: string;
+  opd_id?: string;
+  jabatan?: string;
+  jabatan_nama?: string;
+  jabatan_id?: string;
+  golongan?: string;
+  eselon?: string;
+  jenis_asn?: string;
+}
+
+export interface SyncResult {
+  total_fetched: number;
+  inserted: number;
+  updated: number;
+  skipped: number;
+  errors: string[];
+}
+
+export class SimpegService {
+  /**
+   * Format nama lengkap dengan gelar depan dan belakang secara rapi
+   */
+  static formatNamaLengkap(p: SimpegPegawai): string {
+    const rawNama = (p.nama_lengkap || "").trim();
+    const depan = (p.gelar_depan || "").trim();
+    const belakang = (p.gelar_belakang || "").trim();
+
+    let full = rawNama;
+    if (depan) {
+      full = `${depan} ${full}`;
+    }
+    if (belakang) {
+      full = `${full}, ${belakang}`;
+    }
+
+    return full.trim();
+  }
+
+  /**
+   * Ekstraksi unit kerja dari field jabatan atau data SIMPEG
+   */
+  static extractUnitKerja(p: SimpegPegawai): string {
+    if (!p.jabatan) return "Pemerintah Kabupaten Trenggalek";
+
+    const cleanJabatan = p.jabatan.replace(/\r?\n|\r/g, " ").trim();
+
+    // Deteksi pola "pada [Unit Kerja], [Instansi]"
+    const padaMatch = cleanJabatan.match(/pada\s+(.+)$/i);
+    if (padaMatch && padaMatch[1]) {
+      return padaMatch[1].trim();
+    }
+
+    return cleanJabatan;
+  }
+
+  /**
+   * Pemetaan cerdas ke 14 Jenjang Jabatan PermenPANRB No. 38 Tahun 2017
+   */
+  static mapToJenjangJabatan(
+    p: SimpegPegawai,
+    jenjangList: Array<{ id: number; kode: string; nama: string }>
+  ) {
+    const eselon = (p.eselon || "").toUpperCase().trim();
+    const jabNama = (p.jabatan_nama || "").toLowerCase();
+    const jabLengkap = (p.jabatan || "").toLowerCase();
+
+    // 1. Cek Eselon Struktural (Perhatikan urutan: cek IV, III, II sebelum I untuk menghindari partial match 'I.')
+    if (/^IV(\.|$)/i.test(eselon) || eselon.includes("IV")) {
+      const match = jenjangList.find((j) => j.kode === "PENGAWAS");
+      if (match) return match;
+    }
+    if (/^III(\.|$)/i.test(eselon) || eselon.includes("III")) {
+      const match = jenjangList.find((j) => j.kode === "ADMINISTRATOR");
+      if (match) return match;
+    }
+    if (/^II(\.|$)/i.test(eselon) || eselon.includes("II")) {
+      const match = jenjangList.find((j) => j.kode === "JPT_PRATAMA");
+      if (match) return match;
+    }
+    if (/^I(\.|$)/i.test(eselon)) {
+      const match = jenjangList.find((j) => j.kode === "JPT_MADYA") || jenjangList.find((j) => j.kode === "JPT_UTAMA");
+      if (match) return match;
+    }
+
+    // 2. Cek Jabatan Fungsional Keahlian & Keterampilan (prioritaskan jabatan_nama, lalu fallback ke jabatan)
+    const checkFunctional = (text: string) => {
+      if (!text) return null;
+      if (text.includes("ahli utama")) return jenjangList.find((j) => j.kode === "JF_AHLI_UTAMA");
+      if (text.includes("ahli madya")) return jenjangList.find((j) => j.kode === "JF_AHLI_MADYA");
+      if (text.includes("ahli muda") || text.includes("muda")) return jenjangList.find((j) => j.kode === "JF_AHLI_MUDA");
+      if (text.includes("ahli pertama") || text.includes("pertama")) return jenjangList.find((j) => j.kode === "JF_AHLI_PERTAMA");
+      if (text.includes("penyelia")) return jenjangList.find((j) => j.kode === "JF_PENYELIA");
+      if (text.includes("mahir")) return jenjangList.find((j) => j.kode === "JF_MAHIR");
+      if (text.includes("terampil")) return jenjangList.find((j) => j.kode === "JF_TERAMPIL");
+      if (text.includes("pemula")) return jenjangList.find((j) => j.kode === "JF_PEMULA");
+      return null;
+    };
+
+    const fromNama = checkFunctional(jabNama);
+    if (fromNama) return fromNama;
+
+    const fromLengkap = checkFunctional(jabLengkap);
+    if (fromLengkap) return fromLengkap;
+
+    // 3. Fallback umum ke PELAKSANA
+    const pelaksana = jenjangList.find((j) => j.kode === "PELAKSANA");
+    return pelaksana || jenjangList[0];
+  }
+
+  /**
+   * Mengambil data langsung dari endpoint SIMPEG
+   */
+  static async fetchFromSimpeg(options?: {
+    page?: number;
+    limit?: number;
+  }): Promise<SimpegPegawai[]> {
+    const baseUrl = process.env.SIMPEG_API_URL || "https://bkdtrenggalek.net/api_tes/pegawai";
+    const username = process.env.SIMPEG_API_USER || "";
+    const password = process.env.SIMPEG_API_PASSWORD || "";
+
+    const page = options?.page ?? 1;
+    const limit = options?.limit ?? 50;
+
+    const url = new URL(baseUrl);
+    url.searchParams.set("page", String(page));
+    url.searchParams.set("limit", String(limit));
+
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+    };
+
+    if (username && password) {
+      const credentials = Buffer.from(`${username}:${password}`).toString("base64");
+      headers["Authorization"] = `Basic ${credentials}`;
+    }
+
+    const response = await fetch(url.toString(), {
+      method: "GET",
+      headers,
+    });
+
+    if (!response.ok) {
+      throw new Error(`Gagal menghubungi API SIMPEG: HTTP ${response.status} ${response.statusText}`);
+    }
+
+    const json = await response.json();
+
+    if (Array.isArray(json)) {
+      return json;
+    }
+    if (json && Array.isArray(json.data)) {
+      return json.data;
+    }
+    if (json && Array.isArray(json.result)) {
+      return json.result;
+    }
+
+    return [];
+  }
+
+  /**
+   * Melakukan operasi Upsert atomik untuk kumpulan data pegawai
+   */
+  static async syncBatchPegawai(pegawaiList: SimpegPegawai[]): Promise<SyncResult> {
+    const jenjangList = await db
+      .select({
+        id: jenjangJabatan.id,
+        kode: jenjangJabatan.kode,
+        nama: jenjangJabatan.nama,
+      })
+      .from(jenjangJabatan);
+
+    const result: SyncResult = {
+      total_fetched: pegawaiList.length,
+      inserted: 0,
+      updated: 0,
+      skipped: 0,
+      errors: [],
+    };
+
+    for (const p of pegawaiList) {
+      try {
+        const nip = (p.nip || "").trim();
+        if (!nip) {
+          result.skipped++;
+          continue;
+        }
+
+        const namaLengkap = this.formatNamaLengkap(p);
+        const jenjang = this.mapToJenjangJabatan(p, jenjangList);
+        const unitKerja = this.extractUnitKerja(p);
+        const cleanJabatan = (p.jabatan_nama || p.jabatan || "-").replace(/\r?\n|\r/g, " ").trim();
+
+        // Periksa apakah user sudah ada
+        const [existing] = await db
+          .select({
+            id: users.id,
+            nip: users.nip,
+          })
+          .from(users)
+          .where(eq(users.nip, nip));
+
+        if (existing) {
+          // UPDATE profil tanpa merusak password_hash atau riwayat ujian
+          await db
+            .update(users)
+            .set({
+              nama: namaLengkap,
+              email: p.email?.trim() || null,
+              jabatan: cleanJabatan,
+              instansi: "Pemerintah Kabupaten Trenggalek",
+              unit_kerja: unitKerja,
+              jenjang_jabatan_id: jenjang?.id || null,
+            })
+            .where(eq(users.id, existing.id));
+
+          result.updated++;
+        } else {
+          // INSERT pegawai baru role PESERTA, password default = NIP
+          const defaultPassword = nip;
+          const passwordHash = await bcrypt.hash(defaultPassword, 10);
+
+          await db.insert(users).values({
+            nip,
+            nama: namaLengkap,
+            email: p.email?.trim() || null,
+            password_hash: passwordHash,
+            role: "PESERTA",
+            jabatan: cleanJabatan,
+            instansi: "Pemerintah Kabupaten Trenggalek",
+            unit_kerja: unitKerja,
+            jenjang_jabatan_id: jenjang?.id || null,
+          });
+
+          result.inserted++;
+        }
+      } catch (err: any) {
+        result.errors.push(`NIP ${p.nip}: ${err.message}`);
+      }
+    }
+
+    return result;
+  }
+}
