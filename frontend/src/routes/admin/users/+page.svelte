@@ -213,7 +213,7 @@
   let simpegError = $state<string | null>(null);
   let isSyncCompleted = $state(false);
 
-  const BATCH_CHUNK_SIZE = 100;
+  const BATCH_CHUNK_SIZE = 200;
 
   async function openSimpegModal() {
     isSimpegModalOpen = true;

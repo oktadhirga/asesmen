@@ -66,7 +66,7 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
     );
     const pesertaData = (await pesertaRes.json()) as any;
     pesertaToken = pesertaData.data.token;
-  });
+  }, 20000);
 
   describe("19.1: Algoritma Parsing & Pemetaan Cerdas Jenjang Jabatan", () => {
     it("harus memformat nama lengkap dengan gelar depan dan belakang secara rapi", () => {

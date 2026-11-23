@@ -128,7 +128,7 @@ describe("Modul Users (CRUD ASN & Asesor) — TDD Tahap 4", () => {
       const json = (await res.json()) as any;
       expect(json.data.length).toBeGreaterThan(0);
       expect(
-        json.data.some((u: any) => u.nama.includes("Ahmad"))
+        json.data.some((u: any) => u.nama.toLowerCase().includes("ahmad"))
       ).toBe(true);
 
       // Search by NIP

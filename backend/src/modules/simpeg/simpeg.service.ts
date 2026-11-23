@@ -529,7 +529,7 @@ export class SimpegService {
   }
 
   /**
-   * Melakukan operasi Upsert atomik untuk kumpulan data pegawai
+   * Melakukan operasi Upsert atomik untuk kumpulan data pegawai (High Performance Bulk Sync)
    */
   static async syncBatchPegawai(pegawaiList: SimpegPegawai[]): Promise<SyncResult> {
     const jenjangList = await db
@@ -551,95 +551,173 @@ export class SimpegService {
       errors: [],
     };
 
+    // 1. Pemrosesan in-memory data mentah pegawai
+    const validPegawai: Array<{
+      p: SimpegPegawai;
+      nip: string;
+      namaLengkap: string;
+      jenjangId: number | null;
+      resolvedUnitKerjaId: string | null;
+      resolvedUnitKerjaNama: string;
+      cleanJabatan: string;
+    }> = [];
+
     for (const p of pegawaiList) {
-      try {
-        const nip = (p.nip || "").trim();
-        if (!nip) {
-          result.skipped++;
-          continue;
+      const nip = (p.nip || "").trim();
+      if (!nip) {
+        result.skipped++;
+        continue;
+      }
+
+      const namaLengkap = this.formatNamaLengkap(p);
+      const jenjang = this.mapToJenjangJabatan(p, jenjangList);
+
+      // Standarisasi Unit Kerja Induk
+      const rawOpdId = (p.opd_id || "").trim();
+      const rawUnitKerjaId = (p.unit_kerja_id || "").trim();
+      let resolvedUnitKerjaId: string | null = null;
+      let resolvedUnitKerjaNama: string = this.extractUnitKerja(p);
+
+      if (rawUnitKerjaId && unitKerjaMap.has(rawUnitKerjaId)) {
+        resolvedUnitKerjaId = rawUnitKerjaId;
+        resolvedUnitKerjaNama = unitKerjaMap.get(rawUnitKerjaId)!;
+      } else if (rawOpdId) {
+        const indukFromOpd = rawOpdId.padStart(2, "0") + "00000000";
+        if (unitKerjaMap.has(indukFromOpd)) {
+          resolvedUnitKerjaId = indukFromOpd;
+          resolvedUnitKerjaNama = unitKerjaMap.get(indukFromOpd)!;
         }
+      }
 
-        const namaLengkap = this.formatNamaLengkap(p);
-        const jenjang = this.mapToJenjangJabatan(p, jenjangList);
-
-        // Standarisasi Unit Kerja Induk:
-        // Cek OPD Induk pegawai berdasarkan beberapa kemungkinan atribut dari SIMPEG:
-        // 1. Dari opd_id (misal: "10" -> "1000000000", "1" -> "0100000000")
-        // 2. Dari prefix 2 digit unit_kerja_id (misal: "1010010201" SDN -> "1000000000" Dinas Pendidikan)
-        // 3. Langsung jika unit_kerja_id sudah merupakan Induk (berakhiran "00000000")
-        const rawOpdId = (p.opd_id || "").trim();
-        const rawUnitKerjaId = (p.unit_kerja_id || "").trim();
-        let resolvedUnitKerjaId: string | null = null;
-        let resolvedUnitKerjaNama: string = this.extractUnitKerja(p);
-
-        if (rawUnitKerjaId && unitKerjaMap.has(rawUnitKerjaId)) {
-          resolvedUnitKerjaId = rawUnitKerjaId;
-          resolvedUnitKerjaNama = unitKerjaMap.get(rawUnitKerjaId)!;
-        } else if (rawOpdId) {
-          const indukFromOpd = rawOpdId.padStart(2, "0") + "00000000";
-          if (unitKerjaMap.has(indukFromOpd)) {
-            resolvedUnitKerjaId = indukFromOpd;
-            resolvedUnitKerjaNama = unitKerjaMap.get(indukFromOpd)!;
-          }
+      if (!resolvedUnitKerjaId && rawUnitKerjaId.length >= 2) {
+        const indukFromPrefix = rawUnitKerjaId.slice(0, 2) + "00000000";
+        if (unitKerjaMap.has(indukFromPrefix)) {
+          resolvedUnitKerjaId = indukFromPrefix;
+          resolvedUnitKerjaNama = unitKerjaMap.get(indukFromPrefix)!;
         }
+      }
 
-        if (!resolvedUnitKerjaId && rawUnitKerjaId.length >= 2) {
-          const indukFromPrefix = rawUnitKerjaId.slice(0, 2) + "00000000";
-          if (unitKerjaMap.has(indukFromPrefix)) {
-            resolvedUnitKerjaId = indukFromPrefix;
-            resolvedUnitKerjaNama = unitKerjaMap.get(indukFromPrefix)!;
-          }
-        }
+      const cleanJabatan = (p.jabatan_nama || p.jabatan || "-").replace(/\r?\n|\r/g, " ").trim();
 
-        const cleanJabatan = (p.jabatan_nama || p.jabatan || "-").replace(/\r?\n|\r/g, " ").trim();
+      validPegawai.push({
+        p,
+        nip,
+        namaLengkap,
+        jenjangId: jenjang?.id || null,
+        resolvedUnitKerjaId,
+        resolvedUnitKerjaNama,
+        cleanJabatan,
+      });
+    }
 
-        // Periksa apakah user sudah ada
-        const [existing] = await db
-          .select({
-            id: users.id,
-            nip: users.nip,
-          })
-          .from(users)
-          .where(eq(users.nip, nip));
+    if (validPegawai.length === 0) {
+      return result;
+    }
 
-        if (existing) {
-          // UPDATE profil tanpa merusak password_hash atau riwayat ujian
-          await db
-            .update(users)
-            .set({
-              nama: namaLengkap,
-              email: p.email?.trim() || null,
-              jabatan: cleanJabatan,
-              instansi: "Pemerintah Kabupaten Trenggalek",
-              unit_kerja: resolvedUnitKerjaNama,
-              unit_kerja_id: resolvedUnitKerjaId,
-              jenjang_jabatan_id: jenjang?.id || null,
-            })
-            .where(eq(users.id, existing.id));
+    // 2. Bulk Check: Ambil seluruh NIP yang sudah ada dalam 1 query SQL IN (...)
+    const batchNips = validPegawai.map((item) => item.nip);
+    const existingUsers = await db
+      .select({
+        id: users.id,
+        nip: users.nip,
+      })
+      .from(users)
+      .where(inArray(users.nip, batchNips));
 
-          result.updated++;
-        } else {
-          // INSERT pegawai baru role PESERTA, password default = NIP
-          const defaultPassword = nip;
-          const passwordHash = await bcrypt.hash(defaultPassword, 10);
+    const existingMap = new Map<string, number>();
+    for (const u of existingUsers) {
+      existingMap.set(u.nip, u.id);
+    }
 
-          await db.insert(users).values({
-            nip,
-            nama: namaLengkap,
-            email: p.email?.trim() || null,
-            password_hash: passwordHash,
-            role: "PESERTA",
-            jabatan: cleanJabatan,
+    // 3. Klasifikasi antrean UPDATE dan INSERT
+    const toUpdate: Array<{ id: number; data: any; nip: string }> = [];
+    const toInsertCandidates: Array<{
+      nip: string;
+      nama: string;
+      email: string | null;
+      role: "PESERTA";
+      jabatan: string;
+      instansi: string;
+      unit_kerja: string;
+      unit_kerja_id: string | null;
+      jenjang_jabatan_id: number | null;
+    }> = [];
+
+    for (const item of validPegawai) {
+      const existingId = existingMap.get(item.nip);
+      if (existingId) {
+        toUpdate.push({
+          id: existingId,
+          nip: item.nip,
+          data: {
+            nama: item.namaLengkap,
+            email: item.p.email?.trim() || null,
+            jabatan: item.cleanJabatan,
             instansi: "Pemerintah Kabupaten Trenggalek",
-            unit_kerja: resolvedUnitKerjaNama,
-            unit_kerja_id: resolvedUnitKerjaId,
-            jenjang_jabatan_id: jenjang?.id || null,
-          });
+            unit_kerja: item.resolvedUnitKerjaNama,
+            unit_kerja_id: item.resolvedUnitKerjaId,
+            jenjang_jabatan_id: item.jenjangId,
+          },
+        });
+      } else {
+        toInsertCandidates.push({
+          nip: item.nip,
+          nama: item.namaLengkap,
+          email: item.p.email?.trim() || null,
+          role: "PESERTA",
+          jabatan: item.cleanJabatan,
+          instansi: "Pemerintah Kabupaten Trenggalek",
+          unit_kerja: item.resolvedUnitKerjaNama,
+          unit_kerja_id: item.resolvedUnitKerjaId,
+          jenjang_jabatan_id: item.jenjangId,
+        });
+      }
+    }
 
-          result.inserted++;
-        }
+    // 4. Eksekusi UPDATE secara paralel
+    if (toUpdate.length > 0) {
+      await Promise.all(
+        toUpdate.map(async (u) => {
+          try {
+            await db.update(users).set(u.data).where(eq(users.id, u.id));
+            result.updated++;
+          } catch (err: any) {
+            result.errors.push(`Update NIP ${u.nip}: ${err.message}`);
+          }
+        })
+      );
+    }
+
+    // 5. Eksekusi INSERT: Parallel Password Hashing (Multi-Core) + Single Bulk Insert Query
+    if (toInsertCandidates.length > 0) {
+      try {
+        const insertRows = await Promise.all(
+          toInsertCandidates.map(async (cand) => {
+            const passwordHash = await bcrypt.hash(cand.nip, 10);
+            return {
+              ...cand,
+              password_hash: passwordHash,
+            };
+          })
+        );
+
+        // Bulk insert multi-rows dalam 1 kali transaksi query MySQL
+        await db.insert(users).values(insertRows);
+        result.inserted += insertRows.length;
       } catch (err: any) {
-        result.errors.push(`NIP ${p.nip}: ${err.message}`);
+        // Fallback aman per-baris jika terjadi kendala pada salah satu record
+        for (const cand of toInsertCandidates) {
+          try {
+            const passwordHash = await bcrypt.hash(cand.nip, 10);
+            await db.insert(users).values({
+              ...cand,
+              password_hash: passwordHash,
+            });
+            result.inserted++;
+          } catch (innerErr: any) {
+            result.errors.push(`Insert NIP ${cand.nip}: ${innerErr.message}`);
+          }
+        }
       }
     }
 
