@@ -37,6 +37,8 @@ export const users = mysqlTable(
     id: int("id").primaryKey().autoincrement(),
     nip: varchar("nip", { length: 50 }).notNull().unique(),
     nama: varchar("nama", { length: 255 }).notNull(),
+    gelar_depan: varchar("gelar_depan", { length: 50 }),
+    gelar_belakang: varchar("gelar_belakang", { length: 50 }),
     email: varchar("email", { length: 255 }),
     password_hash: varchar("password_hash", { length: 255 }).notNull(),
     role: mysqlEnum("role", ["ADMIN", "PESERTA"]).default("PESERTA").notNull(),

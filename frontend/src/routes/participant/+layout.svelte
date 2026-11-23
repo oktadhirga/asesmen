@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { auth } from "../../lib/stores/auth.svelte";
+  import { formatNamaGelar } from "../../lib/types";
   import type { LayoutProps } from "./$types";
 
   let { children }: LayoutProps = $props();
@@ -34,7 +35,7 @@
         {#if auth.user}
           <div class="user-meta">
             <span class="meta-item">
-              <strong>Nama:</strong> {auth.user.nama}
+              <strong>Nama:</strong> {formatNamaGelar(auth.user)}
             </span>
             <span class="meta-separator">•</span>
             <span class="meta-item">

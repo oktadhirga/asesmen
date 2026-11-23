@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from "$app/state";
   import { auth } from "../../stores/auth.svelte";
+  import { formatNamaGelar } from "../../types";
   import Badge from "./Badge.svelte";
   import Button from "./Button.svelte";
 
@@ -70,7 +71,7 @@
             {auth.user.nama.charAt(0)}
           </div>
           <div class="user-details">
-            <span class="user-name">{auth.user.nama}</span>
+            <span class="user-name">{formatNamaGelar(auth.user)}</span>
             <span class="user-nip">NIP: {auth.user.nip}</span>
           </div>
           <Badge variant={auth.isAdmin ? "gold" : "info"} size="sm">

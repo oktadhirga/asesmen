@@ -17,6 +17,8 @@ export interface ListUsersParams {
 export interface CreateUserData {
   nip: string;
   nama: string;
+  gelar_depan?: string | null;
+  gelar_belakang?: string | null;
   email?: string | null;
   password?: string;
   role?: "ADMIN" | "PESERTA";
@@ -31,6 +33,8 @@ export interface CreateUserData {
 export interface UpdateUserData {
   nip?: string;
   nama?: string;
+  gelar_depan?: string | null;
+  gelar_belakang?: string | null;
   email?: string | null;
   password?: string;
   role?: "ADMIN" | "PESERTA";
@@ -108,6 +112,8 @@ export class UsersService {
         id: users.id,
         nip: users.nip,
         nama: users.nama,
+        gelar_depan: users.gelar_depan,
+        gelar_belakang: users.gelar_belakang,
         email: users.email,
         password_hash: users.password_hash,
         role: users.role,
@@ -149,6 +155,8 @@ export class UsersService {
         id: users.id,
         nip: users.nip,
         nama: users.nama,
+        gelar_depan: users.gelar_depan,
+        gelar_belakang: users.gelar_belakang,
         email: users.email,
         password_hash: users.password_hash,
         role: users.role,
@@ -182,6 +190,8 @@ export class UsersService {
         id: users.id,
         nip: users.nip,
         nama: users.nama,
+        gelar_depan: users.gelar_depan,
+        gelar_belakang: users.gelar_belakang,
         email: users.email,
         password_hash: users.password_hash,
         role: users.role,
@@ -233,6 +243,8 @@ export class UsersService {
     await db.insert(users).values({
       nip: data.nip.trim(),
       nama: data.nama.trim(),
+      gelar_depan: data.gelar_depan?.trim() || null,
+      gelar_belakang: data.gelar_belakang?.trim() || null,
       email: data.email?.trim() || null,
       password_hash: passwordHash,
       role: data.role || "PESERTA",
@@ -279,6 +291,8 @@ export class UsersService {
 
     if (data.nip !== undefined) updatePayload.nip = data.nip.trim();
     if (data.nama !== undefined) updatePayload.nama = data.nama.trim();
+    if (data.gelar_depan !== undefined) updatePayload.gelar_depan = data.gelar_depan?.trim() || null;
+    if (data.gelar_belakang !== undefined) updatePayload.gelar_belakang = data.gelar_belakang?.trim() || null;
     if (data.email !== undefined) updatePayload.email = data.email?.trim() || null;
     if (data.role !== undefined) updatePayload.role = data.role;
     if (data.jabatan !== undefined) updatePayload.jabatan = data.jabatan?.trim() || null;

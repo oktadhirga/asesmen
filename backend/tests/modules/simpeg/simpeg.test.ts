@@ -239,7 +239,10 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
         .where(eq(users.nip, "197306121999111001"));
 
       expect(user).toBeDefined();
-      expect(user!.nama).toBe("MARYONO, S Pd.SD");
+      expect(user!.nama).toBe("MARYONO");
+      expect(user!.gelar_depan).toBeNull();
+      expect(user!.gelar_belakang).toBe("S Pd.SD");
+      expect(SimpegService.formatNamaLengkap(user!)).toBe("MARYONO, S Pd.SD");
       expect(user!.role).toBe("PESERTA");
       expect(user!.email).toBe("pakmaryono1206@gmail.com");
       expect(user!.jenjang_jabatan_id).toBeDefined();
@@ -289,7 +292,10 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
         .where(eq(users.nip, "197306121999111001"));
 
       expect(updatedUser).toBeDefined();
-      expect(updatedUser!.nama).toBe("Drs. MARYONO, M.Pd.");
+      expect(updatedUser!.nama).toBe("MARYONO");
+      expect(updatedUser!.gelar_depan).toBe("Drs.");
+      expect(updatedUser!.gelar_belakang).toBe("M.Pd.");
+      expect(SimpegService.formatNamaLengkap(updatedUser!)).toBe("Drs. MARYONO, M.Pd.");
       expect(updatedUser!.email).toBe("maryono.baru@trenggalekkab.go.id");
       expect(updatedUser!.jabatan).toContain("Pengawas Sekolah Ahli Madya");
       // Password hash TIDAK boleh tertimpa / berubah

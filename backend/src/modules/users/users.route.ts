@@ -79,6 +79,8 @@ export const usersRoute = new Elysia()
             const newUser = await UsersService.createUser({
               nip: body.nip,
               nama: body.nama,
+              gelar_depan: body.gelar_depan,
+              gelar_belakang: body.gelar_belakang,
               email: body.email,
               password: body.password,
               role: body.role,
@@ -112,6 +114,8 @@ export const usersRoute = new Elysia()
           body: t.Object({
             nip: t.String({ minLength: 5, error: "NIP wajib diisi minimal 5 karakter" }),
             nama: t.String({ minLength: 1, error: "Nama wajib diisi" }),
+            gelar_depan: t.Optional(t.Nullable(t.String())),
+            gelar_belakang: t.Optional(t.Nullable(t.String())),
             email: t.Optional(t.String()),
             password: t.Optional(t.String()),
             role: t.Optional(
@@ -120,6 +124,7 @@ export const usersRoute = new Elysia()
             jabatan: t.Optional(t.String()),
             instansi: t.Optional(t.String()),
             unit_kerja: t.Optional(t.String()),
+            unit_kerja_id: t.Optional(t.Nullable(t.String())),
             jenjang_jabatan_id: t.Optional(t.Nullable(t.Number())),
             jenjang_jabatan: t.Optional(t.Nullable(t.String())),
           }),
@@ -181,6 +186,8 @@ export const usersRoute = new Elysia()
           body: t.Object({
             nip: t.Optional(t.String()),
             nama: t.Optional(t.String()),
+            gelar_depan: t.Optional(t.Nullable(t.String())),
+            gelar_belakang: t.Optional(t.Nullable(t.String())),
             email: t.Optional(t.String()),
             password: t.Optional(t.String()),
             role: t.Optional(
@@ -189,6 +196,7 @@ export const usersRoute = new Elysia()
             jabatan: t.Optional(t.String()),
             instansi: t.Optional(t.String()),
             unit_kerja: t.Optional(t.String()),
+            unit_kerja_id: t.Optional(t.Nullable(t.String())),
             jenjang_jabatan_id: t.Optional(t.Nullable(t.Number())),
             jenjang_jabatan: t.Optional(t.Nullable(t.String())),
           }),

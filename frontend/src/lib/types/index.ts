@@ -18,6 +18,8 @@ export interface User {
   id: number;
   nip: string;
   nama: string;
+  gelar_depan?: string | null;
+  gelar_belakang?: string | null;
   email: string | null;
   role: Role;
   jabatan: string;
@@ -29,6 +31,25 @@ export interface User {
   jenjang_jabatan_nama?: string | null;
   created_at: string;
   updated_at?: string;
+}
+
+/**
+ * Format nama lengkap dengan gelar depan dan gelar belakang
+ */
+export function formatNamaGelar(u?: {
+  nama?: string | null;
+  gelar_depan?: string | null;
+  gelar_belakang?: string | null;
+} | null): string {
+  if (!u) return "";
+  const nama = (u.nama || "").trim();
+  const depan = (u.gelar_depan || "").trim();
+  const belakang = (u.gelar_belakang || "").trim();
+
+  let res = nama;
+  if (depan) res = `${depan} ${res}`;
+  if (belakang) res = `${res}, ${belakang}`;
+  return res.trim();
 }
 
 export interface UnitKerja {

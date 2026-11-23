@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { ApiClient } from "../../../lib/api/client";
   import { auth } from "../../../lib/stores/auth.svelte";
+  import { formatNamaGelar } from "../../../lib/types";
   import {
     Button,
     Card,
@@ -132,7 +133,7 @@
     <div class="banner-text">
       <span class="banner-badge">SISTEM ASESMEN KOMPETENSI ASN</span>
       <h1 class="banner-title">
-        Selamat Datang, {auth.user?.nama || "Pegawai ASN"}
+        Selamat Datang, {formatNamaGelar(auth.user) || "Pegawai ASN"}
       </h1>
       <p class="banner-desc">
         Aplikasi PENTA+ memfasilitasi penilaian kompetensi manajerial dan sosial

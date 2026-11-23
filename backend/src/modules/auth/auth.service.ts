@@ -7,6 +7,8 @@ export interface SafeUser {
   id: number;
   nip: string;
   nama: string;
+  gelar_depan?: string | null;
+  gelar_belakang?: string | null;
   email: string | null;
   role: "ADMIN" | "PESERTA";
   jabatan: string | null;
@@ -30,6 +32,8 @@ export class AuthService {
         id: users.id,
         nip: users.nip,
         nama: users.nama,
+        gelar_depan: users.gelar_depan,
+        gelar_belakang: users.gelar_belakang,
         email: users.email,
         password_hash: users.password_hash,
         role: users.role,
@@ -66,6 +70,8 @@ export class AuthService {
         id: users.id,
         nip: users.nip,
         nama: users.nama,
+        gelar_depan: users.gelar_depan,
+        gelar_belakang: users.gelar_belakang,
         email: users.email,
         password_hash: users.password_hash,
         role: users.role,

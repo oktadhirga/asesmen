@@ -481,6 +481,8 @@ export class SessionsService {
           id: users.id,
           nip: users.nip,
           nama: users.nama,
+          gelar_depan: users.gelar_depan,
+          gelar_belakang: users.gelar_belakang,
           email: users.email,
           jabatan: users.jabatan,
           instansi: users.instansi,

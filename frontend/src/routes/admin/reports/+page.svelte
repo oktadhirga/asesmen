@@ -3,7 +3,11 @@
   import { page } from "$app/state";
   import { ApiClient } from "../../../lib/api/client";
   import { Card, Badge, Button, Modal, Alert, RadarChart } from "../../../lib/components/ui";
-  import type { AssessmentSession, ParticipantReport } from "../../../lib/types";
+  import {
+    formatNamaGelar,
+    type AssessmentSession,
+    type ParticipantReport,
+  } from "../../../lib/types";
 
   let sessions = $state<AssessmentSession[]>([]);
   let selectedSessionId = $state<number | null>(null);
@@ -259,7 +263,7 @@
                     </td>
                     <td>
                       <div class="user-meta">
-                        <strong class="user-name">{r.nama}</strong>
+                        <strong class="user-name">{formatNamaGelar(r)}</strong>
                         <span class="user-nip">NIP: {r.nip}</span>
                       </div>
                     </td>
@@ -336,7 +340,7 @@
       <!-- Profile Header Summary -->
       <div class="participant-profile-bar glass-panel">
         <div class="profile-info">
-          <h4 class="profile-fullname">{individualReport.participant.nama}</h4>
+          <h4 class="profile-fullname">{formatNamaGelar(individualReport.participant)}</h4>
           <span class="profile-sub">
             NIP: {individualReport.participant.nip} · {individualReport.participant.jabatan}
           </span>

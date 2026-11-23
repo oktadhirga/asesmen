@@ -11,11 +11,12 @@
     Alert,
   } from "../../../lib/components/ui";
   import { auth } from "../../../lib/stores/auth.svelte";
-  import type {
-    User,
-    Role,
-    JenjangJabatan,
-    MasterJabatan,
+  import {
+    formatNamaGelar,
+    type User,
+    type Role,
+    type JenjangJabatan,
+    type MasterJabatan,
   } from "../../../lib/types";
 
   let users = $state<User[]>([]);
@@ -122,6 +123,8 @@
   let isCreateModalOpen = $state(false);
   let newNip = $state("");
   let newNama = $state("");
+  let newGelarDepan = $state("");
+  let newGelarBelakang = $state("");
   let newEmail = $state("");
   let newPassword = $state("password123");
   let newRole = $state<Role>("PESERTA");
@@ -135,6 +138,8 @@
   let editUserId = $state<number | null>(null);
   let editNip = $state("");
   let editNama = $state("");
+  let editGelarDepan = $state("");
+  let editGelarBelakang = $state("");
   let editEmail = $state("");
   let editRole = $state<Role>("PESERTA");
   let editJabatan = $state("");
@@ -147,6 +152,8 @@
     editUserId = user.id;
     editNip = user.nip;
     editNama = user.nama;
+    editGelarDepan = user.gelar_depan || "";
+    editGelarBelakang = user.gelar_belakang || "";
     editEmail = user.email || "";
     editRole = user.role;
     editJabatan = user.jabatan || "";
@@ -170,6 +177,8 @@
     try {
       const payload: Record<string, any> = {
         nama: editNama.trim(),
+        gelar_depan: editGelarDepan.trim() || null,
+        gelar_belakang: editGelarBelakang.trim() || null,
         email: editEmail.trim() || null,
         role: editRole,
         jabatan: editJabatan.trim(),
@@ -185,7 +194,7 @@
       const res = await ApiClient.put<User>(`/users/${editUserId}`, payload);
 
       if (res.success && res.data) {
-        successMessage = `Data pegawai ${res.data.nama} (Role: ${res.data.role}) berhasil diperbarui.`;
+        successMessage = `Data pegawai ${formatNamaGelar(res.data)} (Role: ${res.data.role}) berhasil diperbarui.`;
         isEditModalOpen = false;
         await loadUsers();
       } else {
@@ -368,6 +377,8 @@
   function openCreateModal() {
     newNip = "";
     newNama = "";
+    newGelarDepan = "";
+    newGelarBelakang = "";
     newEmail = "";
     newPassword = "password123";
     newRole = "PESERTA";
@@ -380,7 +391,7 @@
 
   async function handleCreateUser() {
     if (!newNip.trim() || !newNama.trim()) {
-      errorMessage = "NIP dan Nama lengkap pegawai wajib diisi.";
+      errorMessage = "NIP dan Nama pegawai wajib diisi.";
       return;
     }
 
@@ -391,6 +402,8 @@
       const res = await ApiClient.post<User>("/users", {
         nip: newNip.trim(),
         nama: newNama.trim(),
+        gelar_depan: newGelarDepan.trim() || null,
+        gelar_belakang: newGelarBelakang.trim() || null,
         email: newEmail.trim() || null,
         password: newPassword.trim(),
         role: newRole,
@@ -400,8 +413,8 @@
         jenjang_jabatan: newJenjang,
       });
 
-      if (res.success) {
-        successMessage = `Pegawai "${newNama}" (NIP: ${newNip}) berhasil didaftarkan.`;
+      if (res.success && res.data) {
+        successMessage = `Pegawai "${formatNamaGelar(res.data)}" (NIP: ${newNip}) berhasil didaftarkan.`;
         isCreateModalOpen = false;
         await loadUsers();
       } else {
@@ -417,14 +430,14 @@
 
   async function handleDeleteUser(user: User) {
     if (
-      !confirm(`Hapus pegawai "${user.nama}" (NIP: ${user.nip}) dari sistem?`)
+      !confirm(`Hapus pegawai "${formatNamaGelar(user)}" (NIP: ${user.nip}) dari sistem?`)
     )
       return;
 
     try {
       const res = await ApiClient.delete(`/users/${user.id}`);
       if (res.success) {
-        successMessage = `Akun ${user.nama} berhasil dihapus.`;
+        successMessage = `Akun ${formatNamaGelar(user)} berhasil dihapus.`;
         await loadUsers();
       } else {
         errorMessage = res.message || "Gagal menghapus pegawai.";
@@ -593,7 +606,7 @@
               <tr>
                 <td>
                   <div class="user-meta-cell">
-                    <strong class="user-name">{u.nama}</strong>
+                    <strong class="user-name">{formatNamaGelar(u)}</strong>
                     <span class="user-nip">NIP: {u.nip}</span>
                     {#if u.email}
                       <small class="user-email">{u.email}</small>
@@ -669,13 +682,33 @@
       helperText="18 digit angka NIP resmi"
     />
 
-    <Input
-      label="Nama Lengkap & Gelar"
-      placeholder="Contoh: Budi Santoso, S.STP, M.Si"
-      required
-      bind:value={newNama}
-      disabled={isSubmitting}
-    />
+    <div class="form-row name-titles-row">
+      <div style="flex: 1;">
+        <Input
+          label="Gelar Depan"
+          placeholder="Drs., dr., Ir."
+          bind:value={newGelarDepan}
+          disabled={isSubmitting}
+        />
+      </div>
+      <div style="flex: 2;">
+        <Input
+          label="Nama Pegawai (tanpa gelar)"
+          placeholder="Contoh: Budi Santoso"
+          required
+          bind:value={newNama}
+          disabled={isSubmitting}
+        />
+      </div>
+      <div style="flex: 1;">
+        <Input
+          label="Gelar Belakang"
+          placeholder="S.STP, M.Si, S.Kom."
+          bind:value={newGelarBelakang}
+          disabled={isSubmitting}
+        />
+      </div>
+    </div>
 
     <div class="form-row">
       <Input
@@ -795,13 +828,33 @@
       helperText="NIP terikat dengan integritas data asesmen & SIMPEG"
     />
 
-    <Input
-      label="Nama Lengkap & Gelar"
-      type="text"
-      required
-      bind:value={editNama}
-      disabled={isSubmitting}
-    />
+    <div class="form-row name-titles-row">
+      <div style="flex: 1;">
+        <Input
+          label="Gelar Depan"
+          placeholder="Drs., dr., Ir."
+          bind:value={editGelarDepan}
+          disabled={isSubmitting}
+        />
+      </div>
+      <div style="flex: 2;">
+        <Input
+          label="Nama Pegawai (tanpa gelar)"
+          type="text"
+          required
+          bind:value={editNama}
+          disabled={isSubmitting}
+        />
+      </div>
+      <div style="flex: 1;">
+        <Input
+          label="Gelar Belakang"
+          placeholder="S.STP, M.Si, S.Kom."
+          bind:value={editGelarBelakang}
+          disabled={isSubmitting}
+        />
+      </div>
+    </div>
 
     <div class="form-row">
       <Input

@@ -48,8 +48,13 @@ export class SimpegService {
   /**
    * Format nama lengkap dengan gelar depan dan belakang secara rapi
    */
-  static formatNamaLengkap(p: SimpegPegawai): string {
-    const rawNama = (p.nama_lengkap || "").trim();
+  static formatNamaLengkap(p: {
+    nama?: string | null;
+    nama_lengkap?: string | null;
+    gelar_depan?: string | null;
+    gelar_belakang?: string | null;
+  }): string {
+    const rawNama = (p.nama || p.nama_lengkap || "").trim();
     const depan = (p.gelar_depan || "").trim();
     const belakang = (p.gelar_belakang || "").trim();
 
@@ -555,7 +560,9 @@ export class SimpegService {
     const validPegawai: Array<{
       p: SimpegPegawai;
       nip: string;
-      namaLengkap: string;
+      rawNama: string;
+      rawGelarDepan: string | null;
+      rawGelarBelakang: string | null;
       jenjangId: number | null;
       resolvedUnitKerjaId: string | null;
       resolvedUnitKerjaNama: string;
@@ -569,7 +576,9 @@ export class SimpegService {
         continue;
       }
 
-      const namaLengkap = this.formatNamaLengkap(p);
+      const rawNama = (p.nama_lengkap || "").trim();
+      const rawGelarDepan = (p.gelar_depan || "").trim() || null;
+      const rawGelarBelakang = (p.gelar_belakang || "").trim() || null;
       const jenjang = this.mapToJenjangJabatan(p, jenjangList);
 
       // Standarisasi Unit Kerja Induk
@@ -602,7 +611,9 @@ export class SimpegService {
       validPegawai.push({
         p,
         nip,
-        namaLengkap,
+        rawNama,
+        rawGelarDepan,
+        rawGelarBelakang,
         jenjangId: jenjang?.id || null,
         resolvedUnitKerjaId,
         resolvedUnitKerjaNama,
@@ -634,6 +645,8 @@ export class SimpegService {
     const toInsertCandidates: Array<{
       nip: string;
       nama: string;
+      gelar_depan: string | null;
+      gelar_belakang: string | null;
       email: string | null;
       role: "PESERTA";
       jabatan: string;
@@ -650,7 +663,9 @@ export class SimpegService {
           id: existingId,
           nip: item.nip,
           data: {
-            nama: item.namaLengkap,
+            nama: item.rawNama,
+            gelar_depan: item.rawGelarDepan,
+            gelar_belakang: item.rawGelarBelakang,
             email: item.p.email?.trim() || null,
             jabatan: item.cleanJabatan,
             instansi: "Pemerintah Kabupaten Trenggalek",
@@ -662,7 +677,9 @@ export class SimpegService {
       } else {
         toInsertCandidates.push({
           nip: item.nip,
-          nama: item.namaLengkap,
+          nama: item.rawNama,
+          gelar_depan: item.rawGelarDepan,
+          gelar_belakang: item.rawGelarBelakang,
           email: item.p.email?.trim() || null,
           role: "PESERTA",
           jabatan: item.cleanJabatan,
