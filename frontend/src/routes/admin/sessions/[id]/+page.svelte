@@ -116,11 +116,10 @@
     isAddParticipantModalOpen = true;
     selectedUserIds = [];
 
-    // Ambil daftar user ASN yang ber-role PESERTA
+    // Ambil daftar pegawai ASN (termasuk Admin/Asesor yang juga dapat mengikuti ujian)
     try {
       const res = await ApiClient.get<User[]>("/users", {
-        role: "PESERTA",
-        limit: 100,
+        limit: 200,
       });
       if (res.success && res.data) {
         // Filter user yang belum terdaftar di sesi ini
@@ -545,7 +544,12 @@
               <input type="checkbox" checked={isSelected} readonly />
             </div>
             <div class="select-user-info">
-              <strong>{user.nama}</strong>
+              <div class="user-select-name-row">
+                <strong>{user.nama}</strong>
+                {#if user.role === 'ADMIN'}
+                  <span class="admin-role-tag">Asesor / Admin</span>
+                {/if}
+              </div>
               <span class="user-nip-sub">NIP: {user.nip} · {user.jabatan}</span>
               <small class="unit-text"
                 >{user.unit_kerja} ({user.jenjang_jabatan})</small
@@ -1100,5 +1104,22 @@
     border: 1px solid rgba(255, 192, 105, 0.3);
     padding: 8px 24px;
     border-radius: 999px;
+  }
+  .user-select-name-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .admin-role-tag {
+    font-size: 10px;
+    font-weight: var(--font-weight-bold);
+    color: #92400e;
+    background-color: #fef3c7;
+    border: 1px solid #fde68a;
+    padding: 2px 6px;
+    border-radius: var(--radius-sm);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
   }
 </style>

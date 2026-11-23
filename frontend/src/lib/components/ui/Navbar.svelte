@@ -40,8 +40,17 @@
       {#if auth.isAuthenticated && auth.user}
         <nav class="nav-links" aria-label="Navigasi Utama">
           {#if auth.isAdmin}
-            {#if !isAdminRoute}
-              <a href="/admin/dashboard" class="nav-admin-quick-btn">
+            {#if isAdminRoute}
+              <a href="/participant/dashboard" class="nav-participant-quick-btn" title="Masuk ke Portal Ujian sebagai Peserta">
+                <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none">
+                  <path d="M22 10v6M2 10l10-5 10 5-10 5z"></path>
+                  <path d="M6 12v5c3 3 9 3 12 0v-5"></path>
+                </svg>
+                <span>Portal Ujian Saya</span>
+              </a>
+            {:else}
+              <a href="/participant/dashboard" class="nav-item">Jadwal Ujian Saya</a>
+              <a href="/admin/dashboard" class="nav-admin-quick-btn" title="Kembali ke Panel Administrator">
                 <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none">
                   <rect x="3" y="3" width="7" height="7"></rect>
                   <rect x="14" y="3" width="7" height="7"></rect>
@@ -219,6 +228,28 @@
     background-color: var(--color-brand-primary);
     color: #ffffff;
     border-color: var(--color-brand-primary);
+    text-decoration: none;
+  }
+
+  .nav-participant-quick-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    color: #92400e;
+    background-color: #fef3c7;
+    border: 1px solid #fde68a;
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-md);
+    text-decoration: none;
+    transition: all var(--transition-fast);
+  }
+
+  .nav-participant-quick-btn:hover {
+    background-color: #f59e0b;
+    color: #ffffff;
+    border-color: #d97706;
     text-decoration: none;
   }
 

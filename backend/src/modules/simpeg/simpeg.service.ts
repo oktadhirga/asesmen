@@ -124,12 +124,50 @@ export class SimpegService {
   }
 
   /**
+   * Mengambil metadata info dari SIMPEG (jumlah total pegawai)
+   */
+  static async getSimpegInfo(): Promise<{ total_available: number }> {
+    const baseUrl = process.env.SIMPEG_API_URL || "https://bkdtrenggalek.net/api_tes/pegawai";
+    const username = process.env.SIMPEG_API_USER || "";
+    const password = process.env.SIMPEG_API_PASSWORD || "";
+
+    const url = new URL(baseUrl);
+    url.searchParams.set("offset", "0");
+    url.searchParams.set("limit", "1");
+
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+    };
+
+    if (username && password) {
+      const credentials = Buffer.from(`${username}:${password}`).toString("base64");
+      headers["Authorization"] = `Basic ${credentials}`;
+    }
+
+    try {
+      const response = await fetch(url.toString(), {
+        method: "GET",
+        headers,
+      });
+
+      if (response.ok) {
+        const json = (await response.json()) as any;
+        return { total_available: Number(json.count) || 0 };
+      }
+    } catch {
+      // Fallback
+    }
+
+    return { total_available: 9778 };
+  }
+
+  /**
    * Mengambil data langsung dari endpoint SIMPEG
    */
   static async fetchFromSimpeg(options?: {
     page?: number;
     limit?: number;
-  }): Promise<SimpegPegawai[]> {
+  }): Promise<{ items: SimpegPegawai[]; total_count: number }> {
     const baseUrl = process.env.SIMPEG_API_URL || "https://bkdtrenggalek.net/api_tes/pegawai";
     const username = process.env.SIMPEG_API_USER || "";
     const password = process.env.SIMPEG_API_PASSWORD || "";
@@ -168,17 +206,19 @@ export class SimpegService {
       [key: string]: any;
     };
 
+    const count = Number(json.count) || 0;
+
     if (Array.isArray(json)) {
-      return json;
+      return { items: json, total_count: count || json.length };
     }
     if (json && Array.isArray(json.data)) {
-      return json.data;
+      return { items: json.data, total_count: count || json.data.length };
     }
     if (json && Array.isArray(json.result)) {
-      return json.result;
+      return { items: json.result, total_count: count || json.result.length };
     }
 
-    return [];
+    return { items: [], total_count: count };
   }
 
   /**

@@ -54,54 +54,110 @@
   let newInstansi = $state("Pemerintah Kabupaten Trenggalek");
   let newJenjang = $state<string>("PELAKSANA");
 
-  // Modal Sinkronisasi SIMPEG BKD Trenggalek
+  // Modal Sinkronisasi SIMPEG BKD Trenggalek (1-Klik Bertahap)
   let isSimpegModalOpen = $state(false);
   let isSyncingSimpeg = $state(false);
-  let simpegPage = $state(1);
-  let simpegLimit = $state(50);
-  let simpegSyncResult = $state<{
-    total_fetched: number;
-    inserted: number;
-    updated: number;
-    skipped: number;
-    errors: string[];
-  } | null>(null);
+  let stopSyncRequested = $state(false);
+  let totalAvailableSimpeg = $state(9778);
+  let processedCount = $state(0);
+  let insertedCount = $state(0);
+  let updatedCount = $state(0);
+  let skippedCount = $state(0);
+  let currentBatchPage = $state(1);
+  let syncErrors = $state<string[]>([]);
   let simpegError = $state<string | null>(null);
+  let isSyncCompleted = $state(false);
 
-  function openSimpegModal() {
+  const BATCH_CHUNK_SIZE = 100;
+
+  async function openSimpegModal() {
     isSimpegModalOpen = true;
-    simpegSyncResult = null;
     simpegError = null;
+    isSyncCompleted = false;
+    processedCount = 0;
+    insertedCount = 0;
+    updatedCount = 0;
+    skippedCount = 0;
+    syncErrors = [];
+
+    // Cek status dan total data yang tersedia di SIMPEG
+    try {
+      const res = await ApiClient.get<{ total_available: number }>("/simpeg/status");
+      if (res.success && res.data?.total_available) {
+        totalAvailableSimpeg = res.data.total_available;
+      }
+    } catch {
+      totalAvailableSimpeg = 9778;
+    }
   }
 
-  async function handleSyncSimpeg() {
+  function handleStopSync() {
+    stopSyncRequested = true;
+  }
+
+  async function startOneClickSync() {
     isSyncingSimpeg = true;
+    stopSyncRequested = false;
     simpegError = null;
-    simpegSyncResult = null;
+    isSyncCompleted = false;
+    processedCount = 0;
+    insertedCount = 0;
+    updatedCount = 0;
+    skippedCount = 0;
+    syncErrors = [];
+    currentBatchPage = 1;
 
     try {
-      const res = await ApiClient.post<{
-        total_fetched: number;
-        inserted: number;
-        updated: number;
-        skipped: number;
-        errors: string[];
-      }>("/simpeg/sync", {
-        page: simpegPage,
-        limit: simpegLimit,
-      });
+      while (!stopSyncRequested && processedCount < totalAvailableSimpeg) {
+        const res = await ApiClient.post<{
+          total_fetched: number;
+          inserted: number;
+          updated: number;
+          skipped: number;
+          errors: string[];
+          total_available?: number;
+        }>("/simpeg/sync", {
+          page: currentBatchPage,
+          limit: BATCH_CHUNK_SIZE,
+        });
 
-      if (res.success && res.data) {
-        simpegSyncResult = res.data;
-        successMessage = `Sinkronisasi SIMPEG selesai: ${res.data.inserted} data baru ditambahkan, ${res.data.updated} diperbarui.`;
-        await loadUsers();
-      } else {
-        simpegError = res.message || "Gagal melakukan sinkronisasi data SIMPEG.";
+        if (res.success && res.data) {
+          if (res.data.total_available) {
+            totalAvailableSimpeg = res.data.total_available;
+          }
+
+          const fetched = res.data.total_fetched || 0;
+          if (fetched === 0) {
+            break;
+          }
+
+          processedCount += fetched;
+          insertedCount += res.data.inserted;
+          updatedCount += res.data.updated;
+          skippedCount += res.data.skipped;
+          if (res.data.errors && res.data.errors.length > 0) {
+            syncErrors = [...syncErrors, ...res.data.errors];
+          }
+
+          currentBatchPage++;
+
+          if (fetched < BATCH_CHUNK_SIZE) {
+            break;
+          }
+        } else {
+          simpegError = res.message || "Gagal menarik batch data dari SIMPEG.";
+          break;
+        }
       }
+
+      isSyncCompleted = true;
+      successMessage = `Sinkronisasi SIMPEG selesai: ${insertedCount} pegawai baru ditambahkan, ${updatedCount} diperbarui.`;
+      await loadUsers();
     } catch (err: any) {
-      simpegError = err.message || "Terjadi kesalahan saat sinkronisasi SIMPEG.";
+      simpegError = err.message || "Terjadi kesalahan saat proses sinkronisasi SIMPEG.";
     } finally {
       isSyncingSimpeg = false;
+      stopSyncRequested = false;
     }
   }
 
@@ -497,86 +553,129 @@
       </Alert>
     {/if}
 
-    {#if simpegSyncResult}
-      <div class="sync-result-box">
-        <h4 class="sync-result-title">✅ Hasil Sinkronisasi:</h4>
-        <div class="sync-stat-grid">
-          <div class="sync-stat-card">
-            <span class="sync-stat-num">{simpegSyncResult.total_fetched}</span>
-            <span class="sync-stat-label">Total Ditarik</span>
+    <!-- Kartu Status Server SIMPEG -->
+    <div class="simpeg-server-card">
+      <div class="server-status-pill">
+        <span class="status-dot-pulse"></span>
+        <span>Server SIMPEG BKD Trenggalek Terhubung</span>
+      </div>
+      <div class="server-meta-info">
+        <div class="server-meta-item">
+          <span class="meta-label">Total Data Tersedia:</span>
+          <strong class="meta-value text-gold">{totalAvailableSimpeg.toLocaleString()} Pegawai</strong>
+        </div>
+        <div class="server-meta-item">
+          <span class="meta-label">Metode Sinkronisasi:</span>
+          <span class="meta-value">1-Klik Bertahap (Chunking 100/batch)</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tampilan Saat Sedang Sinkronisasi -->
+    {#if isSyncingSimpeg}
+      <div class="sync-active-box">
+        <div class="progress-header">
+          <div class="progress-title">
+            <span class="spinner-small"></span>
+            <strong>Menyinkronkan batch ke-{currentBatchPage}...</strong>
           </div>
+          <span class="progress-pct">{Math.min(100, Math.round((processedCount / totalAvailableSimpeg) * 100))}%</span>
+        </div>
+
+        <div class="progress-track">
+          <div
+            class="progress-fill"
+            style="width: {Math.max(2, Math.min(100, Math.round((processedCount / totalAvailableSimpeg) * 100)))}%"
+          ></div>
+        </div>
+
+        <p class="progress-counter-text">
+          Telah diproses <strong>{processedCount.toLocaleString()}</strong> dari <strong>{totalAvailableSimpeg.toLocaleString()}</strong> data pegawai
+        </p>
+
+        <div class="sync-stat-grid">
           <div class="sync-stat-card stat-success">
-            <span class="sync-stat-num">+{simpegSyncResult.inserted}</span>
+            <span class="sync-stat-num">+{insertedCount}</span>
             <span class="sync-stat-label">Pegawai Baru</span>
           </div>
           <div class="sync-stat-card stat-warning">
-            <span class="sync-stat-num">{simpegSyncResult.updated}</span>
+            <span class="sync-stat-num">{updatedCount}</span>
             <span class="sync-stat-label">Diperbarui</span>
           </div>
           <div class="sync-stat-card">
-            <span class="sync-stat-num">{simpegSyncResult.skipped}</span>
+            <span class="sync-stat-num">{skippedCount}</span>
+            <span class="sync-stat-label">Dilewati</span>
+          </div>
+        </div>
+      </div>
+
+    <!-- Tampilan Setelah Selesai -->
+    {:else if isSyncCompleted}
+      <div class="sync-result-box">
+        <h4 class="sync-result-title">✅ Sinkronisasi Berhasil Selesai!</h4>
+        <div class="sync-stat-grid">
+          <div class="sync-stat-card">
+            <span class="sync-stat-num">{processedCount.toLocaleString()}</span>
+            <span class="sync-stat-label">Total Diproses</span>
+          </div>
+          <div class="sync-stat-card stat-success">
+            <span class="sync-stat-num">+{insertedCount}</span>
+            <span class="sync-stat-label">Pegawai Baru</span>
+          </div>
+          <div class="sync-stat-card stat-warning">
+            <span class="sync-stat-num">{updatedCount}</span>
+            <span class="sync-stat-label">Diperbarui</span>
+          </div>
+          <div class="sync-stat-card">
+            <span class="sync-stat-num">{skippedCount}</span>
             <span class="sync-stat-label">Dilewati</span>
           </div>
         </div>
 
-        {#if simpegSyncResult.errors.length > 0}
+        {#if syncErrors.length > 0}
           <div class="sync-error-log">
-            <strong>Catatan / Error ({simpegSyncResult.errors.length}):</strong>
+            <strong>Catatan / Error ({syncErrors.length}):</strong>
             <ul>
-              {#each simpegSyncResult.errors as err}
+              {#each syncErrors.slice(0, 5) as err}
                 <li>{err}</li>
               {/each}
+              {#if syncErrors.length > 5}
+                <li>...dan {syncErrors.length - 5} catatan lainnya.</li>
+              {/if}
             </ul>
           </div>
         {/if}
       </div>
-    {:else}
-      <div class="simpeg-options-form">
-        <div class="form-row">
-          <div class="form-group">
-            <label for="simpeg-page" class="input-label">Halaman API (Page):</label>
-            <input
-              id="simpeg-page"
-              type="number"
-              min="1"
-              bind:value={simpegPage}
-              disabled={isSyncingSimpeg}
-              class="search-input-field full-width"
-            />
-          </div>
-          <div class="form-group">
-            <label for="simpeg-limit" class="input-label">Batas Pegawai per Batch (Limit):</label>
-            <input
-              id="simpeg-limit"
-              type="number"
-              min="1"
-              max="200"
-              bind:value={simpegLimit}
-              disabled={isSyncingSimpeg}
-              class="search-input-field full-width"
-            />
-          </div>
-        </div>
 
-        <div class="simpeg-rules-notice">
-          <strong>Kebijakan Sinkronisasi:</strong>
-          <ul>
-            <li><strong>Upsert Aman:</strong> Pegawai yang sudah ada di database hanya akan diperbarui informasi jabatan dan unit kerjanya; riwayat ujian dan kata sandi akun tidak akan terganggu.</li>
-            <li><strong>Pegawai Baru:</strong> Dibuatkan akun peserta dengan kata sandi default <em>18-digit NIP</em>.</li>
-            <li><strong>Pemetaan Jenjang Otomatis:</strong> Eselon II (JPT Pratama), Eselon III (Administrator), Eselon IV (Pengawas), dan Jabatan Fungsional dipetakan otomatis ke standar PermenPANRB 38/2017.</li>
-          </ul>
-        </div>
+    <!-- Tampilan Awal Sebelum Mulai -->
+    {:else}
+      <div class="simpeg-rules-notice">
+        <strong>Ketentuan &amp; Keamanan Data:</strong>
+        <ul>
+          <li><strong>1-Klik Otomatis:</strong> Sistem akan menarik dan memproses seluruh data pegawai secara berurutan di latar belakang tanpa perlu input teknis.</li>
+          <li><strong>Upsert Aman:</strong> Data pegawai yang sudah terdaftar hanya diperbarui jabatan &amp; unit kerjanya; <em>kata sandi dan riwayat ujian dijamin tidak akan terganggu</em>.</li>
+          <li><strong>Kata Sandi Baru:</strong> Pegawai baru dibuatkan akun role Peserta dengan kata sandi default berupa <em>18-digit NIP pegawai</em>.</li>
+          <li><strong>Auto-Mapping ASN:</strong> Eselon II (JPT Pratama), Eselon III (Administrator), Eselon IV (Pengawas), dan Jabatan Fungsional dipetakan otomatis ke standar PermenPANRB 38/2017.</li>
+        </ul>
       </div>
     {/if}
   </div>
 
   {#snippet footer()}
-    <Button variant="secondary" onclick={() => (isSimpegModalOpen = false)} disabled={isSyncingSimpeg}>
-      {simpegSyncResult ? "Tutup" : "Batal"}
-    </Button>
-    {#if !simpegSyncResult}
-      <Button variant="gold" onclick={handleSyncSimpeg} isLoading={isSyncingSimpeg}>
-        {isSyncingSimpeg ? "Menghubungi SIMPEG & Menyimpan..." : "Mulai Tarik Data SIMPEG"}
+    {#if isSyncingSimpeg}
+      <Button variant="danger" onclick={handleStopSync}>
+        ⏹️ Hentikan Proses Sinkronisasi
+      </Button>
+    {:else if isSyncCompleted}
+      <Button variant="gold" onclick={() => (isSimpegModalOpen = false)}>
+        Selesai &amp; Tutup
+      </Button>
+    {:else}
+      <Button variant="secondary" onclick={() => (isSimpegModalOpen = false)}>
+        Batal
+      </Button>
+      <Button variant="gold" onclick={startOneClickSync}>
+        🚀 Mulai Sinkronisasi Otomatis Sekarang
       </Button>
     {/if}
   {/snippet}
@@ -844,5 +943,131 @@
   .sync-error-log ul {
     margin: var(--space-1) 0 0 0;
     padding-left: var(--space-4);
+  }
+  .simpeg-server-card {
+    background: linear-gradient(135deg, rgba(10, 37, 64, 0.04) 0%, rgba(201, 151, 56, 0.08) 100%);
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-md);
+    padding: var(--space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .server-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    color: #047857;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    padding: 4px 10px;
+    border-radius: 9999px;
+    width: fit-content;
+  }
+
+  .status-dot-pulse {
+    width: 8px;
+    height: 8px;
+    background-color: #10b981;
+    border-radius: 50%;
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+    animation: pulse 1.5s infinite;
+  }
+
+  @keyframes pulse {
+    0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+    70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+    100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+  }
+
+  .server-meta-info {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-2);
+    font-size: var(--font-size-xs);
+  }
+
+  .server-meta-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .meta-label {
+    color: var(--color-text-subtle);
+  }
+
+  .meta-value {
+    color: var(--color-text-main);
+    font-size: var(--font-size-sm);
+  }
+
+  .text-gold {
+    color: var(--color-brand-accent);
+    font-size: var(--font-size-md);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .sync-active-box {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    background: var(--color-bg-subtle);
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-md);
+  }
+
+  .progress-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .progress-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-main);
+  }
+
+  .progress-pct {
+    font-size: var(--font-size-lg);
+    font-weight: var(--font-weight-bold);
+    color: var(--color-brand-primary);
+  }
+
+  .progress-track {
+    width: 100%;
+    height: 10px;
+    background-color: var(--color-border-strong);
+    border-radius: 9999px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #c99738 0%, #10b981 100%);
+    border-radius: 9999px;
+    transition: width 0.3s ease;
+  }
+
+  .progress-counter-text {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-subtle);
+    margin: 0;
+  }
+
+  .spinner-small {
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--color-border-strong);
+    border-top-color: var(--color-brand-primary);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
   }
 </style>

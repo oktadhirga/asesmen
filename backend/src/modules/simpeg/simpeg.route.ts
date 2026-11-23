@@ -12,12 +12,23 @@ export const simpegRoute = new Elysia()
         beforeHandle: requireAdmin,
       })
       .get(
+        "/status",
+        async () => {
+          const info = await SimpegService.getSimpegInfo();
+          return {
+            success: true,
+            data: info,
+          };
+        }
+      )
+      .get(
         "/preview",
         async ({ query, set }) => {
           try {
             const page = query.page ? Number(query.page) : 1;
             const limit = query.limit ? Number(query.limit) : 10;
-            const rawList = await SimpegService.fetchFromSimpeg({ page, limit });
+            const fetchRes = await SimpegService.fetchFromSimpeg({ page, limit });
+            const rawList = fetchRes.items;
 
             const jenjangList = await db
               .select({
@@ -37,6 +48,7 @@ export const simpegRoute = new Elysia()
             return {
               success: true,
               data: preview,
+              total_available: fetchRes.total_count,
             };
           } catch (err: any) {
             set.status = 500;
@@ -58,13 +70,17 @@ export const simpegRoute = new Elysia()
         async ({ body, set }) => {
           try {
             let pegawaiList: any[] = [];
+            let totalAvailable = 0;
 
             if (body && Array.isArray((body as any).mockData) && (body as any).mockData.length > 0) {
               pegawaiList = (body as any).mockData;
+              totalAvailable = pegawaiList.length;
             } else {
               const page = body && (body as any).page ? Number((body as any).page) : 1;
               const limit = body && (body as any).limit ? Number((body as any).limit) : 50;
-              pegawaiList = await SimpegService.fetchFromSimpeg({ page, limit });
+              const fetchRes = await SimpegService.fetchFromSimpeg({ page, limit });
+              pegawaiList = fetchRes.items;
+              totalAvailable = fetchRes.total_count;
             }
 
             const result = await SimpegService.syncBatchPegawai(pegawaiList);
@@ -72,7 +88,10 @@ export const simpegRoute = new Elysia()
             return {
               success: true,
               message: `Sinkronisasi SIMPEG selesai: ${result.inserted} baru ditambahkan, ${result.updated} diperbarui, ${result.skipped} dilewati.`,
-              data: result,
+              data: {
+                ...result,
+                total_available: totalAvailable,
+              },
             };
           } catch (err: any) {
             set.status = 500;
