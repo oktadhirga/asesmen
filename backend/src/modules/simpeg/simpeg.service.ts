@@ -161,7 +161,12 @@ export class SimpegService {
       throw new Error(`Gagal menghubungi API SIMPEG: HTTP ${response.status} ${response.statusText}`);
     }
 
-    const json = await response.json();
+    const json = (await response.json()) as {
+      data?: SimpegPegawai[];
+      result?: SimpegPegawai[];
+      count?: number;
+      [key: string]: any;
+    };
 
     if (Array.isArray(json)) {
       return json;

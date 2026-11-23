@@ -38,7 +38,7 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
         }),
       })
     );
-    const adminData = await adminRes.json();
+    const adminData = (await adminRes.json()) as any;
     adminToken = adminData.data.token;
 
     // Login Peserta
@@ -52,7 +52,7 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
         }),
       })
     );
-    const pesertaData = await pesertaRes.json();
+    const pesertaData = (await pesertaRes.json()) as any;
     pesertaToken = pesertaData.data.token;
   });
 
@@ -227,10 +227,10 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
         .where(eq(users.nip, "197306121999111001"));
 
       expect(user).toBeDefined();
-      expect(user.nama).toBe("MARYONO, S Pd.SD");
-      expect(user.role).toBe("PESERTA");
-      expect(user.email).toBe("pakmaryono1206@gmail.com");
-      expect(user.jenjang_jabatan_id).toBeDefined();
+      expect(user!.nama).toBe("MARYONO, S Pd.SD");
+      expect(user!.role).toBe("PESERTA");
+      expect(user!.email).toBe("pakmaryono1206@gmail.com");
+      expect(user!.jenjang_jabatan_id).toBeDefined();
     });
 
     it("harus memperbarui profil pegawai yang sudah ada tanpa mereset password atau merusak relasi", async () => {
@@ -240,7 +240,7 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
         .from(users)
         .where(eq(users.nip, "197306121999111001"));
 
-      const oldHash = oldUser.password_hash;
+      const oldHash = oldUser!.password_hash;
 
       // Update data SIMPEG (misal ada perubahan jabatan / mutasi)
       const pegawaiUpdate: SimpegPegawai = {
@@ -274,11 +274,12 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
         .from(users)
         .where(eq(users.nip, "197306121999111001"));
 
-      expect(updatedUser.nama).toBe("Drs. MARYONO, M.Pd.");
-      expect(updatedUser.email).toBe("maryono.baru@trenggalekkab.go.id");
-      expect(updatedUser.jabatan).toContain("Pengawas Sekolah Ahli Madya");
+      expect(updatedUser).toBeDefined();
+      expect(updatedUser!.nama).toBe("Drs. MARYONO, M.Pd.");
+      expect(updatedUser!.email).toBe("maryono.baru@trenggalekkab.go.id");
+      expect(updatedUser!.jabatan).toContain("Pengawas Sekolah Ahli Madya");
       // Password hash TIDAK boleh tertimpa / berubah
-      expect(updatedUser.password_hash).toBe(oldHash);
+      expect(updatedUser!.password_hash).toBe(oldHash);
     });
   });
 
@@ -336,7 +337,7 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
       );
 
       expect(res.status).toBe(200);
-      const json = await res.json();
+      const json = (await res.json()) as any;
       expect(json.success).toBe(true);
       expect(json.data.inserted).toBeGreaterThanOrEqual(1);
     });

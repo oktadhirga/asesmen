@@ -467,24 +467,24 @@ export class ReportsService {
       .orderBy(desc(sessionParticipants.jpm_percentage));
 
     const totalPeserta = updatedParticipants.length;
-    const completedList = updatedParticipants.filter((p) => p.status === "SELESAI");
+    const completedList = updatedParticipants.filter((p: any) => p.status === "SELESAI");
     const totalSelesai = completedList.length;
 
     let sumJpm = 0;
     const distribusi = { MS: 0, MMS: 0, KMS: 0 };
 
     for (const p of completedList) {
-      const val = Number(p.jpm_percentage || 0);
+      const val = Number((p as any).jpm_percentage || 0);
       sumJpm += val;
-      if (p.kategori_kelulusan === "MS") distribusi.MS++;
-      else if (p.kategori_kelulusan === "MMS") distribusi.MMS++;
-      else if (p.kategori_kelulusan === "KMS") distribusi.KMS++;
+      if ((p as any).kategori_kelulusan === "MS") distribusi.MS++;
+      else if ((p as any).kategori_kelulusan === "MMS") distribusi.MMS++;
+      else if ((p as any).kategori_kelulusan === "KMS") distribusi.KMS++;
     }
 
     const rataRataJpm =
       totalSelesai > 0 ? Number((sumJpm / totalSelesai).toFixed(2)) : 0;
 
-    const rankedParticipants = updatedParticipants.map((p, idx) => ({
+    const rankedParticipants = updatedParticipants.map((p: any, idx: number) => ({
       peringkat: idx + 1,
       id: p.id,
       nip: p.user?.nip,
