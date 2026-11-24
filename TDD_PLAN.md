@@ -1164,6 +1164,136 @@ it("harus menyajikan soal level 2 ketika sesi asesmen ditargetkan untuk jenjang 
 
 ---
 
+## Tahap 20: Pendaftaran Peserta Sesi Asesmen Berbasis Unit Kerja & Batch Selection (Pilih Semua Pegawai)
+
+> **Tujuan**: Memfasilitasi pendaftaran peserta asesmen secara terstruktur berbasis Unit Kerja (OPD/Organisasi) dari SIMPEG dan fitur seleksi massal (*Pilih Semua Pegawai*) di unit kerja tersebut, sehingga Administrator dapat mendaftarkan puluhan/ratusan ASN per instansi dengan cepat dan akurat tanpa perlu memilih manual satu per satu.
+
+### 20.1: Peningkatan Modul Users Backend (Limit Fleksibel & Filter Unit Kerja)
+
+**Ringkasan Tugas**  
+1. Menyesuaikan batas maksimum `limit` pada `UsersService.listUsers` dari `100` menjadi `1000` (`Math.min(1000, Number(params.limit) || 10)`).
+2. Menambahkan unit test di `backend/tests/modules/users/users.test.ts`:
+   - Validasi filter pengguna berdasarkan `unit_kerja_id` mengembalikan data pegawai yang sesuai.
+   - Validasi bahwa parameter `limit` dapat menerima nilai lebih dari 100 (misalnya hingga 500/1000).
+
+**Target File**  
+- `backend/src/modules/users/users.service.ts`
+- `backend/tests/modules/users/users.test.ts`
+
+**Kriteria Keberhasilan / Acceptance Criteria**  
+- [ ] Pengujian filter `unit_kerja_id` dan `limit > 100` lolos di test runner.
+- [ ] Backend aman terhadap paginasi ekstrem (batas tetap dikunci di `1000` untuk mencegah memory leak).
+
+---
+
+### 20.2: Frontend Pendaftaran Peserta Berbasis Unit Kerja & Pilih Semua Pegawai (`/admin/sessions/[id]`)
+
+**Ringkasan Tugas**  
+1. Memperbarui antarmuka modal pendaftaran peserta di [admin/sessions/[id]/+page.svelte](file:///d:/Development/assessment/frontend/src/routes/admin/sessions/[id]/+page.svelte):
+   - Mengambil daftar Unit Kerja aktif via `GET /api/simpeg/unit-kerja?limit=500`.
+   - Menambahkan dropdown / select Unit Kerja dengan opsi pencarian / pemilihan instansi.
+   - Menampilkan status awal sebelum unit kerja dipilih (*"Silakan pilih Unit Kerja terlebih dahulu untuk menampilkan daftar pegawai"*).
+2. Mengambil data pegawai secara reaktif saat Unit Kerja dipilih via `GET /api/users?unit_kerja_id=...&limit=1000`.
+3. Menyaring pegawai yang sudah terdaftar di sesi saat ini (`participants`).
+4. Menyediakan kontrol **"Pilih Semua Pegawai di Unit Kerja Ini"**:
+   - Master checkbox / tombol interaktif yang menampilkan jumlah pegawai yang tersedia di unit tersebut.
+   - Fitur toggle: mencentang semua pegawai yang belum terdaftar ke dalam `selectedUserIds`, atau membatalkan pilihan.
+   - Fleksibilitas: Admin tetap dapat mengubah pilihan centang individual setelah memilih semua.
+5. Menampilkan informasi ringkas: Total pegawai di unit, jumlah yang sudah terdaftar, dan jumlah yang sedang dipilih.
+6. Mendaftarkan seluruh pegawai terpilih secara batch ke sesi asesmen via `POST /api/sessions/:id/participants`.
+
+**Target File**  
+- `frontend/src/routes/admin/sessions/[id]/+page.svelte`
+
+**Kriteria Keberhasilan / Acceptance Criteria**  
+- [ ] Dropdown Unit Kerja terintegrasi dan memuat daftar organisasi secara responsif.
+- [ ] Pemilihan Unit Kerja secara otomatis memuat daftar pegawai di unit kerja tersebut.
+- [ ] Pegawai yang sudah terdaftar di sesi tidak muncul ganda.
+- [ ] Tombol/Checkbox "Pilih Semua Pegawai" berhasil memilih atau membatalkan seluruh pegawai di unit secara instan.
+- [ ] Seleksi individual tetap berfungsi sinkron dengan status "Pilih Semua".
+- [ ] Pendaftaran berhasil diproses dan tabel peserta sesi ter-update secara otomatis.
+- [ ] `bun run check` dan `bun test` lolos dengan 0 error.
+
+---
+
+## Tahap 21: Standarisasi Zona Waktu WIB (Asia/Jakarta / UTC+7) & Eliminasi Bug Time Drift
+
+> **Tujuan**: Memastikan seluruh operasi input, penyimpanan, dan tampilan waktu pada sesi asesmen menggunakan zona Waktu Indonesia Barat (WIB / Asia/Jakarta / UTC+7) secara stabil tanpa pergeseran waktu (bug pergeseran 7 jam UTC pada form edit).
+
+### 21.1: Modul Utility Waktu WIB & Pengujian TDD (`date.ts`)
+
+**Ringkasan Tugas**  
+1. Membuat utility terpusat `frontend/src/lib/utils/date.ts`:
+   - `toWibDateTimeLocalInput`: Konversi timestamp/ISO ke format string `YYYY-MM-DDTHH:mm` berbasis zona waktu `Asia/Jakarta`.
+   - `wibLocalInputToIso`: Konversi input datetime-local ke ISO UTC dengan offset `+07:00` eksplisit.
+   - `formatWibDateTime`: Format representasi waktu pengguna berbahasa Indonesia dengan akhiran "WIB".
+   - `getWibCurrentTime`: Format jam waktu nyata proyektor / ujian dengan zona waktu WIB.
+2. Mengonfigurasi `timezone: "+07:00"` pada pool database MySQL `backend/src/db/connection.ts`.
+3. Menulis pengujian unit TDD di `backend/tests/utils/date-wib.test.ts` untuk memverifikasi akurasi konversi dan sifat idempotent saat roundtrip edit.
+
+**Target File**  
+- `frontend/src/lib/utils/date.ts`
+- `backend/src/db/connection.ts`
+- `backend/tests/utils/date-wib.test.ts`
+
+**Kriteria Keberhasilan / Acceptance Criteria**  
+- [ ] Pengujian unit di `date-wib.test.ts` lulus 100% (5 pass).
+- [ ] Roundtrip input -> ISO -> datetime-local input bernilai identik (jam 11.00 tetap 11.00, tidak mundur ke jam 04.00).
+
+---
+
+### 21.2: Integrasi Frontend Waktu WIB pada Seluruh Antarmuka
+
+**Ringkasan Tugas**  
+1. Memperbarui form buat dan edit sesi pada `frontend/src/routes/admin/sessions/+page.svelte`:
+   - Menggunakan `toWibDateTimeLocalInput` untuk inisialisasi edit form.
+   - Menggunakan `wibLocalInputToIso` untuk serialisasi payload ke API.
+   - Menambahkan label eksplisit "(WIB)" pada input form waktu.
+   - Menggunakan `formatWibDateTime` pada tabel daftar sesi.
+2. Memperbarui detail sesi proctoring pada `frontend/src/routes/admin/sessions/[id]/+page.svelte`:
+   - Menggunakan `formatWibDateTime` pada header jadwal mulai & selesai.
+   - Menggunakan `getWibCurrentTime` pada jam proyektor ruangan ujian.
+3. Memperbarui dashboard peserta pada `frontend/src/routes/participant/dashboard/+page.svelte` menggunakan `formatWibDateTime`.
+
+**Target File**  
+- `frontend/src/routes/admin/sessions/+page.svelte`
+- `frontend/src/routes/admin/sessions/[id]/+page.svelte`
+- `frontend/src/routes/participant/dashboard/+page.svelte`
+
+**Kriteria Keberhasilan / Acceptance Criteria**  
+- [ ] Ketika sesi diset jam 11:00 AM WIB, membuka form edit tetap menampilkan jam 11:00 AM WIB.
+- [ ] Seluruh tampilan tanggal dan jam di Admin & Peserta memiliki penanda waktu WIB yang konsisten.
+- [ ] `bun run check` dan `bun test` lolos dengan 0 error.
+
+---
+
+## Tahap 22: Pencarian Pegawai (Nama/NIP) & Filter Lintas Unit Kerja pada Modal Pendaftaran Peserta
+
+> **Tujuan**: Memfasilitasi pencarian Nama/NIP pegawai secara instan baik di dalam unit kerja yang dipilih maupun secara global lintas seluruh unit kerja Pemkab Trenggalek, serta menyinkronkan aksi "Pilih Semua Pegawai" dengan hasil pencarian yang sedang tampil.
+
+### 22.1: Pencarian Cerdas & Fleksibel di Modal Pendaftaran Peserta (`/admin/sessions/[id]`)
+
+**Ringkasan Tugas**  
+1. Menambahkan opsi **"🌟 SEMUA UNIT KERJA (Pencarian Lintas OPD)"** pada dropdown Unit Kerja.
+2. Menyediakan input pencarian Nama / NIP responsif dengan debounce pencarian API dan reset button (✕).
+3. Mengimplementasikan instant client-side filtering di memori saat Unit Kerja spesifik dipilih (0ms latency).
+4. Menyesuaikan logika **"Pilih Semua"**:
+   - Jika pencarian sedang aktif, "Pilih Semua Hasil Pencarian" hanya memilih pegawai yang cocok dan sedang tampil di layar (`displayedUsers`).
+   - Jika tanpa pencarian, "Pilih Semua Pegawai" memilih seluruh pegawai di unit kerja tersebut.
+   - Status badge menampilkan `{selectedInDisplayedCount} dari {displayedUsers.length} Terpilih`.
+
+**Target File**  
+- `frontend/src/routes/admin/sessions/[id]/+page.svelte`
+
+**Kriteria Keberhasilan / Acceptance Criteria**  
+- [ ] Dropdown Unit Kerja menyediakan opsi "Semua Unit Kerja".
+- [ ] Pencarian instan berfungsi untuk nama, NIP, dan jabatan.
+- [ ] "Pilih Semua" mencentang tepat baris pegawai yang sedang tampil hasil pencarian.
+- [ ] Pendaftaran peserta batch tetap berjalan lancar dan akurat.
+- [ ] `bun run check` dan `bun test` lolos dengan 0 error.
+
+---
+
 ## Dependency Graph (Urutan Eksekusi Master)
 
 ```mermaid
@@ -1188,6 +1318,9 @@ graph TD
     T16 --> T17["Tahap 17: Filter Butir Soal Sesuai Target Level Sesi"]
     T17 --> T18["Tahap 18: Perbaikan Matriks Standar Level & Filter Kelompok"]
     T18 --> T19["Tahap 19: Integrasi API SIMPEG BKD Trenggalek"]
+    T19 --> T20["Tahap 20: Pendaftaran Peserta Berbasis Unit Kerja & Batch Selection"]
+    T20 --> T21["Tahap 21: Standarisasi Waktu WIB & Eliminasi Time Drift"]
+    T20 --> T22["Tahap 22: Pencarian Pegawai Nama/NIP di Modal Peserta"]
 
     style T1 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
     style T8 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
@@ -1198,7 +1331,10 @@ graph TD
     style T16 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
     style T17 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
     style T18 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
-    style T19 fill:#14532d,color:#ffffff,stroke:#22c55e
+    style T19 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
+    style T20 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
+    style T21 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
+    style T22 fill:#14532d,color:#ffffff,stroke:#22c55e
 ```
 
-> **Catatan Fase**: Tahap 1 s.d. 18 mencakup seluruh fondasi sistem CAT asesmen kompetensi ASN, 9 dimensi PermenPANRB 38/2017, kalkulasi JPM dinamis, isolasi soal per target level, dan perapian visual. Tahap 19 menghubungkan aplikasi secara langsung dengan sumber data kepegawaian resmi (API SIMPEG BKD Trenggalek).
+> **Catatan Fase**: Tahap 1 s.d. 18 mencakup seluruh fondasi sistem CAT asesmen kompetensi ASN, 9 dimensi PermenPANRB 38/2017, kalkulasi JPM dinamis, isolasi soal per target level, dan perapian visual. Tahap 19 menghubungkan aplikasi secara langsung dengan sumber data kepegawaian resmi (API SIMPEG BKD Trenggalek). Tahap 20 menyempurnakan alur operasional penyelenggaraan ujian dengan pendaftaran peserta kolektif berbasis Unit Kerja / OPD. Tahap 21 menstabilkan standarisasi zona waktu WIB (Asia/Jakarta / UTC+7). Tahap 22 mempercepat pencarian kandidat peserta dengan pencarian Nama/NIP instan dan seleksi fleksibel.

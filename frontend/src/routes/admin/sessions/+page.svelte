@@ -3,6 +3,11 @@
   import { ApiClient } from "../../../lib/api/client";
   import { Card, Badge, Button, Input, Modal, Alert } from "../../../lib/components/ui";
   import type { AssessmentSession } from "../../../lib/types";
+  import {
+    toWibDateTimeLocalInput,
+    wibLocalInputToIso,
+    formatWibDateTime,
+  } from "../../../lib/utils/date";
 
   let sessions = $state<AssessmentSession[]>([]);
   let isLoading = $state(true);
@@ -80,9 +85,9 @@
       return;
     }
 
-    const startTime = new Date(newWaktuMulai);
-    const endTime = new Date(newWaktuSelesai);
-    if (endTime <= startTime) {
+    const isoMulai = wibLocalInputToIso(newWaktuMulai);
+    const isoSelesai = wibLocalInputToIso(newWaktuSelesai);
+    if (new Date(isoSelesai) <= new Date(isoMulai)) {
       modalErrorMessage = "Waktu selesai harus lebih akhir dari waktu mulai.";
       return;
     }
@@ -94,8 +99,8 @@
         kode_sesi: newKodeSesi.trim(),
         judul: newJudul.trim(),
         durasi_menit: Number(newDurasiMenit) || 60,
-        waktu_mulai: startTime.toISOString(),
-        waktu_selesai: endTime.toISOString(),
+        waktu_mulai: isoMulai,
+        waktu_selesai: isoSelesai,
       };
 
       if (newDeskripsi.trim()) {
@@ -155,10 +160,10 @@
     editModalErrorMessage = null;
 
     if (session.waktu_mulai) {
-      editWaktuMulai = new Date(session.waktu_mulai).toISOString().slice(0, 16);
+      editWaktuMulai = toWibDateTimeLocalInput(session.waktu_mulai);
     }
     if (session.waktu_selesai) {
-      editWaktuSelesai = new Date(session.waktu_selesai).toISOString().slice(0, 16);
+      editWaktuSelesai = toWibDateTimeLocalInput(session.waktu_selesai);
     }
 
     isEditModalOpen = true;
@@ -178,9 +183,9 @@
       return;
     }
 
-    const startTime = new Date(editWaktuMulai);
-    const endTime = new Date(editWaktuSelesai);
-    if (endTime <= startTime) {
+    const isoMulai = wibLocalInputToIso(editWaktuMulai);
+    const isoSelesai = wibLocalInputToIso(editWaktuSelesai);
+    if (new Date(isoSelesai) <= new Date(isoMulai)) {
       editModalErrorMessage = "Waktu selesai harus lebih akhir dari waktu mulai.";
       return;
     }
@@ -191,8 +196,8 @@
       const payload: any = {
         judul: editJudul.trim(),
         durasi_menit: Number(editDurasiMenit) || 60,
-        waktu_mulai: startTime.toISOString(),
-        waktu_selesai: endTime.toISOString(),
+        waktu_mulai: isoMulai,
+        waktu_selesai: isoSelesai,
         deskripsi: editDeskripsi.trim() || null,
       };
 
@@ -339,8 +344,8 @@
                 </td>
                 <td>
                   <div class="time-range">
-                    <span>Mulai: {new Date(session.waktu_mulai).toLocaleString("id-ID")}</span>
-                    <small>Selesai: {new Date(session.waktu_selesai).toLocaleString("id-ID")}</small>
+                    <span>Mulai: {formatWibDateTime(session.waktu_mulai)}</span>
+                    <small>Selesai: {formatWibDateTime(session.waktu_selesai)}</small>
                   </div>
                 </td>
                 <td>{session.durasi_menit} Menit</td>
@@ -488,7 +493,7 @@
 
     <div class="form-row">
       <Input
-        label="Waktu Mulai"
+        label="Waktu Mulai (WIB)"
         type="datetime-local"
         required
         bind:value={newWaktuMulai}
@@ -496,7 +501,7 @@
       />
 
       <Input
-        label="Waktu Selesai (Batas Akhir)"
+        label="Waktu Selesai / Batas Akhir (WIB)"
         type="datetime-local"
         required
         bind:value={newWaktuSelesai}
@@ -597,7 +602,7 @@
 
       <div class="form-row">
         <Input
-          label="Waktu Mulai"
+          label="Waktu Mulai (WIB)"
           type="datetime-local"
           required
           bind:value={editWaktuMulai}
@@ -605,7 +610,7 @@
         />
 
         <Input
-          label="Waktu Selesai (Batas Akhir)"
+          label="Waktu Selesai / Batas Akhir (WIB)"
           type="datetime-local"
           required
           bind:value={editWaktuSelesai}

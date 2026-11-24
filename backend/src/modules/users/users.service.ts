@@ -67,7 +67,7 @@ export class UsersService {
    */
   static async listUsers(params: ListUsersParams = {}) {
     const page = Math.max(1, Number(params.page) || 1);
-    const limit = Math.max(1, Math.min(100, Number(params.limit) || 10));
+    const limit = Math.max(1, Math.min(1000, Number(params.limit) || 10));
     const offset = (page - 1) * limit;
 
     const conditions: SQL[] = [];

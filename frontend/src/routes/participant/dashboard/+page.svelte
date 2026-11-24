@@ -3,6 +3,7 @@
   import { ApiClient } from "../../../lib/api/client";
   import { auth } from "../../../lib/stores/auth.svelte";
   import { formatNamaGelar } from "../../../lib/types";
+  import { formatWibDateTime } from "../../../lib/utils/date";
   import {
     Button,
     Card,
@@ -107,15 +108,7 @@
   }
 
   function formatDateTime(iso: string) {
-    if (!iso) return "-";
-    const d = new Date(iso);
-    return d.toLocaleString("id-ID", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    return formatWibDateTime(iso);
   }
 
   onMount(() => {

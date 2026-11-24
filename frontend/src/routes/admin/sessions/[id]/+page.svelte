@@ -14,7 +14,13 @@
     AssessmentSession,
     SessionParticipant,
     User,
+    UnitKerja,
   } from "../../../../lib/types";
+  import { formatNamaGelar } from "../../../../lib/types";
+  import {
+    formatWibDateTime,
+    getWibCurrentTime,
+  } from "../../../../lib/utils/date";
 
   const sessionId = $derived(Number(page.params.id));
 
@@ -25,10 +31,38 @@
   let errorMessage = $state<string | null>(null);
   let successMessage = $state<string | null>(null);
 
-  // Modal Daftarkan Peserta
+  // Modal Daftarkan Peserta Berbasis Unit Kerja & Pencarian Nama/NIP (Tahap 20 & 22)
   let isAddParticipantModalOpen = $state(false);
   let selectedUserIds = $state<number[]>([]);
   let isSubmitting = $state(false);
+  let unitKerjaList = $state<UnitKerja[]>([]);
+  let selectedUnitKerjaId = $state<string>("");
+  let userSearchQuery = $state("");
+  let isLoadingUnitKerja = $state(false);
+  let isLoadingUsers = $state(false);
+  let searchDebounceTimeout: any = null;
+
+  // Pegawai yang sedang ditampilkan (memperhitungkan pencarian di memori untuk unit terpilih)
+  let displayedUsers = $derived.by(() => {
+    const q = userSearchQuery.trim().toLowerCase();
+    if (!q) return allUsers;
+    return allUsers.filter((u) => {
+      const nama = (u.nama || "").toLowerCase();
+      const nip = (u.nip || "").toLowerCase();
+      const jabatan = (u.jabatan || "").toLowerCase();
+      return nama.includes(q) || nip.includes(q) || jabatan.includes(q);
+    });
+  });
+
+  // Apakah seluruh pegawai yang sedang TAMPIL telah terpilih
+  let isAllSelectedInDisplayed = $derived(
+    displayedUsers.length > 0 &&
+      displayedUsers.every((u) => selectedUserIds.includes(u.id)),
+  );
+
+  let selectedInDisplayedCount = $derived(
+    displayedUsers.filter((u) => selectedUserIds.includes(u.id)).length,
+  );
 
   // Fitur Token Sesi Kolektif (Tahap 16)
   let copiedToken = $state(false);
@@ -38,11 +72,7 @@
   let clockInterval: any = null;
 
   function updateClock() {
-    currentTimeDisplay = new Date().toLocaleTimeString("id-ID", {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
+    currentTimeDisplay = getWibCurrentTime();
   }
 
   async function copyToken() {
@@ -115,19 +145,81 @@
   async function openAddModal() {
     isAddParticipantModalOpen = true;
     selectedUserIds = [];
+    selectedUnitKerjaId = "";
+    userSearchQuery = "";
+    allUsers = [];
+    isLoadingUnitKerja = true;
 
-    // Ambil daftar pegawai ASN (termasuk Admin/Asesor yang juga dapat mengikuti ujian)
     try {
-      const res = await ApiClient.get<User[]>("/users", {
-        limit: 200,
+      const res = await ApiClient.get<UnitKerja[]>("/simpeg/unit-kerja", {
+        limit: 500,
       });
+      if (res.success && res.data) {
+        unitKerjaList = res.data;
+      }
+    } catch (err: any) {
+      errorMessage = "Gagal memuat daftar unit kerja SIMPEG.";
+    } finally {
+      isLoadingUnitKerja = false;
+    }
+  }
+
+  async function loadUsersByUnitOrSearch(queryParam?: string) {
+    if (!selectedUnitKerjaId) {
+      allUsers = [];
+      return;
+    }
+
+    isLoadingUsers = true;
+    try {
+      const params: Record<string, any> = {
+        limit: selectedUnitKerjaId === "ALL" ? 200 : 1000,
+      };
+      if (selectedUnitKerjaId !== "ALL") {
+        params.unit_kerja_id = selectedUnitKerjaId;
+      }
+      if (queryParam && queryParam.trim()) {
+        params.search = queryParam.trim();
+      }
+
+      const res = await ApiClient.get<User[]>("/users", params);
       if (res.success && res.data) {
         // Filter user yang belum terdaftar di sesi ini
         const existingUserIds = new Set(participants.map((p) => p.user_id));
         allUsers = res.data.filter((u) => !existingUserIds.has(u.id));
+      } else {
+        allUsers = [];
       }
     } catch (err: any) {
-      errorMessage = "Gagal memuat daftar pegawai ASN.";
+      errorMessage = "Gagal memuat daftar pegawai.";
+      allUsers = [];
+    } finally {
+      isLoadingUsers = false;
+    }
+  }
+
+  async function handleUnitKerjaChange() {
+    userSearchQuery = "";
+    if (!selectedUnitKerjaId) {
+      allUsers = [];
+      return;
+    }
+    await loadUsersByUnitOrSearch();
+  }
+
+  function handleSearchInput() {
+    if (selectedUnitKerjaId === "ALL") {
+      if (searchDebounceTimeout) clearTimeout(searchDebounceTimeout);
+      searchDebounceTimeout = setTimeout(() => {
+        loadUsersByUnitOrSearch(userSearchQuery);
+      }, 300);
+    }
+  }
+
+  function clearSearch() {
+    userSearchQuery = "";
+    if (selectedUnitKerjaId === "ALL") {
+      loadUsersByUnitOrSearch();
     }
   }
 
@@ -136,6 +228,19 @@
       selectedUserIds = selectedUserIds.filter((id) => id !== userId);
     } else {
       selectedUserIds = [...selectedUserIds, userId];
+    }
+  }
+
+  function toggleSelectAllInDisplayed() {
+    if (isAllSelectedInDisplayed) {
+      const displayedIds = new Set(displayedUsers.map((u) => u.id));
+      selectedUserIds = selectedUserIds.filter(
+        (id) => !displayedIds.has(id),
+      );
+    } else {
+      const displayedIds = displayedUsers.map((u) => u.id);
+      const set = new Set([...selectedUserIds, ...displayedIds]);
+      selectedUserIds = Array.from(set);
     }
   }
 
@@ -272,14 +377,12 @@
             >
             <span
               >📅 Mulai: <strong
-                >{new Date(session.waktu_mulai).toLocaleString("id-ID")}</strong
+                >{formatWibDateTime(session.waktu_mulai)}</strong
               ></span
             >
             <span
               >🏁 Selesai: <strong
-                >{new Date(session.waktu_selesai).toLocaleString(
-                  "id-ID",
-                )}</strong
+                >{formatWibDateTime(session.waktu_selesai)}</strong
               ></span
             >
           </div>
@@ -513,52 +616,172 @@
   size="lg"
 >
   <div class="participant-selector-container">
-    <p class="selector-intro">
-      Pilih pegawai ASN Pemerintah Kabupaten Trenggalek yang akan mengikuti sesi
-      ujian ini:
-    </p>
+    <!-- Langkah 1: Pemilihan Unit Kerja -->
+    <div class="unit-selection-section">
+      <label for="unit-kerja-select" class="unit-select-label">
+        <span class="unit-label-title">1. Pilih Unit Kerja / OPD Induk:</span>
+        <span class="unit-label-desc"
+          >Pilih unit kerja asal pegawai terlebih dahulu untuk memuat daftar
+          pegawai ASN</span
+        >
+      </label>
 
-    {#if allUsers.length === 0}
-      <div class="empty-selection">
-        <p>
-          Tidak ada pegawai ASN baru yang tersedia (semua sudah terdaftar pada
-          sesi ini).
-        </p>
-      </div>
-    {:else}
-      <div class="user-selection-list">
-        {#each allUsers as user}
-          {@const isSelected = selectedUserIds.includes(user.id)}
-          <div
-            class="user-select-card"
-            class:selected={isSelected}
-            onclick={() => toggleUserSelection(user.id)}
-            role="button"
-            tabindex="0"
-            onkeydown={(e) => {
-              if (e.key === "Enter" || e.key === " ")
-                toggleUserSelection(user.id);
-            }}
+      {#if isLoadingUnitKerja}
+        <div class="unit-loading-indicator">
+          <span class="spinner-small"></span>
+          <span>Memuat daftar master unit kerja SIMPEG...</span>
+        </div>
+      {:else}
+        <div class="unit-select-wrapper">
+          <select
+            id="unit-kerja-select"
+            bind:value={selectedUnitKerjaId}
+            onchange={handleUnitKerjaChange}
+            class="select-unit-control"
           >
-            <div class="select-checkbox" aria-hidden="true">
-              <input type="checkbox" checked={isSelected} readonly />
-            </div>
-            <div class="select-user-info">
-              <div class="user-select-name-row">
-                <strong>{user.nama}</strong>
-                {#if user.role === 'ADMIN'}
-                  <span class="admin-role-tag">Asesor / Admin</span>
-                {/if}
-              </div>
-              <span class="user-nip-sub">NIP: {user.nip} · {user.jabatan}</span>
-              <small class="unit-text"
-                >{user.unit_kerja} ({user.jenjang_jabatan})</small
+            <option value="">-- Pilih Unit Kerja / OPD Induk --</option>
+            <option value="ALL">🌟 SEMUA UNIT KERJA (Pencarian Lintas OPD)</option>
+            {#each unitKerjaList as uk}
+              <option value={uk.id}>
+                {uk.nama}
+                {uk.total_pegawai !== undefined
+                  ? `(${uk.total_pegawai} Pegawai)`
+                  : ""}
+              </option>
+            {/each}
+          </select>
+        </div>
+      {/if}
+    </div>
+
+    <!-- Langkah 2: Pemilihan & Pencarian Pegawai -->
+    <div class="employee-selection-section">
+      {#if !selectedUnitKerjaId}
+        <div class="empty-unit-prompt">
+          <div class="prompt-icon">🏢</div>
+          <div class="prompt-text">
+            <strong>Silakan Pilih Unit Kerja Terlebih Dahulu</strong>
+            <p>
+              Pilih salah satu Organisasi Perangkat Daerah (OPD) di atas, atau pilih opsi "SEMUA UNIT KERJA" untuk mencari pegawai ASN langsung berdasarkan Nama atau NIP.
+            </p>
+          </div>
+        </div>
+      {:else}
+        <!-- Bar Pencarian Nama / NIP -->
+        <div class="search-user-bar">
+          <div class="search-user-wrapper">
+            <span class="search-icon" aria-hidden="true">🔍</span>
+            <input
+              type="text"
+              placeholder={selectedUnitKerjaId === "ALL"
+                ? "Ketik Nama atau NIP untuk mencari pegawai lintas seluruh dinas/badan..."
+                : "Cari Nama atau NIP pegawai di unit kerja ini..."}
+              bind:value={userSearchQuery}
+              oninput={handleSearchInput}
+              class="search-user-input"
+            />
+            {#if userSearchQuery}
+              <button
+                type="button"
+                class="clear-search-btn"
+                onclick={clearSearch}
+                aria-label="Bersihkan pencarian"
               >
+                ✕
+              </button>
+            {/if}
+          </div>
+        </div>
+
+        {#if isLoadingUsers}
+          <div class="loading-users-box">
+            <span class="spinner-small"></span>
+            <span>Memuat data pegawai ASN...</span>
+          </div>
+        {:else if displayedUsers.length === 0}
+          <div class="empty-selection">
+            {#if userSearchQuery.trim()}
+              <p>
+                Tidak ditemukan pegawai dengan kata kunci "<strong>{userSearchQuery}</strong>"
+                {selectedUnitKerjaId !== "ALL" ? "pada unit kerja ini" : ""}.
+              </p>
+              <Button variant="outline" size="sm" onclick={clearSearch}>
+                Hapus Kata Kunci Pencarian
+              </Button>
+            {:else}
+              <p>
+                Tidak ada pegawai baru yang tersedia (seluruh pegawai mungkin sudah terdaftar pada sesi ini atau belum ada data).
+              </p>
+            {/if}
+          </div>
+        {:else}
+          <!-- Bar Aksi Pilih Semua -->
+          <div class="select-all-toolbar">
+            <label class="select-all-checkbox-label">
+              <input
+                type="checkbox"
+                checked={isAllSelectedInDisplayed}
+                onchange={toggleSelectAllInDisplayed}
+              />
+              <span class="select-all-title">
+                <strong>
+                  {userSearchQuery.trim()
+                    ? "Pilih Semua Hasil Pencarian"
+                    : "Pilih Semua Pegawai di Unit Ini"}
+                </strong>
+                <small class="text-subtle">
+                  ({displayedUsers.length} ASN {userSearchQuery.trim() ? "cocok" : "tersedia"})
+                </small>
+              </span>
+            </label>
+            <div class="selection-unit-counter">
+              <Badge
+                variant={selectedInDisplayedCount > 0 ? "gold" : "default"}
+                size="sm"
+              >
+                {selectedInDisplayedCount} dari {displayedUsers.length} Terpilih
+              </Badge>
             </div>
           </div>
-        {/each}
-      </div>
-    {/if}
+
+          <div class="user-selection-list">
+            {#each displayedUsers as user}
+              {@const isSelected = selectedUserIds.includes(user.id)}
+              <div
+                class="user-select-card"
+                class:selected={isSelected}
+                onclick={() => toggleUserSelection(user.id)}
+                role="button"
+                tabindex="0"
+                onkeydown={(e) => {
+                  if (e.key === "Enter" || e.key === " ")
+                    toggleUserSelection(user.id);
+                }}
+              >
+                <div class="select-checkbox" aria-hidden="true">
+                  <input type="checkbox" checked={isSelected} readonly />
+                </div>
+                <div class="select-user-info">
+                  <div class="user-select-name-row">
+                    <strong>{formatNamaGelar(user) || user.nama}</strong>
+                    {#if user.role === "ADMIN"}
+                      <span class="admin-role-tag">Asesor / Admin</span>
+                    {/if}
+                  </div>
+                  <span class="user-nip-sub"
+                    >NIP: {user.nip} · {user.jabatan || "Pegawai ASN"}</span
+                  >
+                  <small class="unit-text"
+                    >{user.unit_kerja || "Unit Kerja"} ({user.jenjang_jabatan ||
+                      "-"})</small
+                  >
+                </div>
+              </div>
+            {/each}
+          </div>
+        {/if}
+      {/if}
+    </div>
   </div>
 
   {#snippet footer()}
@@ -808,12 +1031,208 @@
   .participant-selector-container {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: var(--space-4);
   }
 
-  .selector-intro {
+  .unit-selection-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    background-color: var(--color-bg-subtle);
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-lg);
+  }
+
+  .unit-select-label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .unit-label-title {
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    color: var(--color-brand-primary);
+  }
+
+  .unit-label-desc {
+    font-size: 11px;
+    color: var(--color-text-subtle);
+  }
+
+  .select-unit-control {
+    width: 100%;
+    height: 40px;
+    padding: 0 var(--space-3);
+    font-size: var(--font-size-xs);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg-surface);
+    color: var(--color-text-main);
+    font-weight: 500;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+  }
+
+  .select-unit-control:focus {
+    outline: none;
+    border-color: var(--color-brand-primary);
+    box-shadow: 0 0 0 2px rgba(10, 37, 64, 0.1);
+  }
+
+  .unit-loading-indicator {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     font-size: var(--font-size-xs);
     color: var(--color-text-muted);
+    padding: var(--space-2) 0;
+  }
+
+  .employee-selection-section {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .empty-unit-prompt {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-6);
+    background: #f8fafc;
+    border: 2px dashed var(--color-border-default);
+    border-radius: var(--radius-lg);
+    color: var(--color-text-muted);
+  }
+
+  .empty-unit-prompt .prompt-icon {
+    font-size: 2.2rem;
+    line-height: 1;
+  }
+
+  .empty-unit-prompt .prompt-text strong {
+    font-size: var(--font-size-sm);
+    color: var(--color-text-main);
+    display: block;
+    margin-bottom: 2px;
+  }
+
+  .empty-unit-prompt .prompt-text p {
+    font-size: var(--font-size-xs);
+    margin: 0;
+    line-height: 1.4;
+  }
+
+  .search-user-bar {
+    margin-bottom: var(--space-3);
+  }
+
+  .search-user-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+  }
+
+  .search-icon {
+    position: absolute;
+    left: var(--space-3);
+    font-size: 13px;
+    color: var(--color-text-muted);
+    pointer-events: none;
+  }
+
+  .search-user-input {
+    width: 100%;
+    height: 40px;
+    padding: 0 34px 0 34px;
+    font-size: var(--font-size-xs);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg-surface);
+    color: var(--color-text-main);
+    transition: all var(--transition-fast);
+  }
+
+  .search-user-input:focus {
+    outline: none;
+    border-color: var(--color-brand-primary);
+    box-shadow: 0 0 0 2px rgba(10, 37, 64, 0.1);
+  }
+
+  .clear-search-btn {
+    position: absolute;
+    right: 8px;
+    background: transparent;
+    border: none;
+    color: var(--color-text-subtle);
+    font-size: 14px;
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: var(--radius-sm);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+  }
+
+  .clear-search-btn:hover {
+    color: var(--color-text-main);
+    background-color: var(--color-bg-subtle);
+  }
+
+  .loading-users-box {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    padding: var(--space-8);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+  }
+
+  .select-all-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    background-color: rgba(212, 175, 55, 0.08);
+    border: 1px solid rgba(212, 175, 55, 0.3);
+    border-radius: var(--radius-md);
+    margin-bottom: var(--space-2);
+  }
+
+  .select-all-checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .select-all-checkbox-label input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+  }
+
+  .select-all-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--font-size-xs);
+  }
+
+  .spinner-small {
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--color-border-strong);
+    border-top-color: var(--color-brand-primary);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    display: inline-block;
   }
 
   .user-selection-list {

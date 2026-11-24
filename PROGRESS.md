@@ -30,6 +30,9 @@
 | **17** | Filter Butir Soal Sesuai Target Level Sesi | ✅ Selesai | — | Penyaringan butir soal SJT di engine ujian (`ExamsService.getExamQuestions`) berdasarkan target level jenjang sesi asesmen (`jenjang_jabatan.level_standar_umum`), penambahan 18 butir soal SJT realistis khusus Level 1 (mencakup seluruh 9 dimensi PermenPANRB No. 38/2017), serta pengujian unit TDD validasi isolasi level soal. |
 | **18** | Perbaikan Matriks Standar Level & Filter Kelompok Jabatan | ✅ Selesai | — | Normalisasi perbandingan string kelompok jabatan pada dropdown filter (`JPT`, `ADMINISTRASI`, `JF_KEAHLIAN`, `JF_KETERAMPILAN`), penyesuaian mapping atribut `kode_kompetensi` dari API, penambahan endpoint batch `GET /api/jabatan/standards` (126 matriks sekaligus), dan optimasi fetch matriks dengan `Promise.all` fallback. |
 | **19** | Integrasi API SIMPEG BKD Trenggalek | ✅ Selesai | — | Integrasi sinkronisasi data master pegawai on-demand dari API SIMPEG BKD Trenggalek (`https://bkdtrenggalek.net/api_tes/pegawai`) dengan Basic Auth, pemetaan cerdas gelar, eselon & jabatan fungsional ke 14 jenjang ASN PermenPANRB 38/2017, operasi Upsert aman (password & riwayat ujian terjaga), serta tombol & modal sinkronisasi interaktif di portal Admin. |
+| **20** | Pendaftaran Peserta Berbasis Unit Kerja & Pilih Semua Pegawai | ✅ Selesai | — | Alur pendaftaran peserta sesi terarah berbasis Unit Kerja / OPD (SIMPEG), limit query pengguna diperluas hingga 1000, serta fitur Pilih Semua Pegawai (Select All) dan toggle individual di modal pendaftaran sesi. |
+| **21** | Standarisasi Zona Waktu WIB & Eliminasi Bug Time Drift | ✅ Selesai | — | Standarisasi menyeluruh zona waktu WIB (Asia/Jakarta / UTC+7) pada input form datetime-local, helper serialisasi/deserialisasi waktu tanpa pergeseran 7 jam, penambahan timezone '+07:00' pool DB MySQL, dan label eksplisit WIB di seluruh antarmuka. |
+| **22** | Pencarian Pegawai (Nama/NIP) pada Modal Peserta | ✅ Selesai | — | Fitur pencarian instan Nama/NIP di dalam unit kerja terpilih dan lintas seluruh unit kerja (opsi SEMUA UNIT KERJA), sinkronisasi dinamis tombol Pilih Semua dengan hasil pencarian, dan reset filter. |
 
 ---
 
@@ -307,8 +310,9 @@ Semua pengujian berjalan menggunakan runner `bun test` dengan status **100% GREE
 tests/db/schema.test.ts                              12 pass (82 expect calls)
 tests/db/seed.test.ts                                 8 pass (133 expect calls)
 tests/utils/excel-parser.test.ts                      5 pass (11 expect calls)
+tests/utils/date-wib.test.ts                          5 pass (9 expect calls)
 tests/modules/auth/auth.test.ts                       9 pass (27 expect calls)
-tests/modules/users/users.test.ts                    13 pass (49 expect calls)
+tests/modules/users/users.test.ts                    17 pass (59 expect calls)
 tests/modules/competency/competency.test.ts          10 pass (32 expect calls)
 tests/modules/questions/questions.test.ts            14 pass (44 expect calls)
 tests/modules/sessions/sessions.test.ts              18 pass (59 expect calls)
@@ -319,6 +323,6 @@ tests/modules/jabatan/jabatan.test.ts                11 pass (45 expect calls)
 tests/modules/simpeg/simpeg.test.ts                   9 pass (30 expect calls)
 tests/integration/e2e-assessment-lifecycle.test.ts   24 pass (351 expect calls)
 ---------------------------------------------------------------------------------
-Total                                               157 pass, 0 fail (1511 assertions)
+Total                                               172 pass, 0 fail (1560 assertions)
 TypeScript / Svelte Compilation                       0 errors, 0 warnings (Exit code 0)
 ```

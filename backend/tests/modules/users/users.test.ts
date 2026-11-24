@@ -5,7 +5,7 @@ import { authPlugin } from "../../../src/modules/auth/auth.guard";
 import { usersRoute } from "../../../src/modules/users/users.route";
 import { seedDatabase } from "../../../src/db/seed";
 import { db } from "../../../src/db/connection";
-import { users } from "../../../src/db/schema";
+import { users, unitKerja } from "../../../src/db/schema";
 import { inArray, eq } from "drizzle-orm";
 
 const TEST_NIPS = [
@@ -157,6 +157,41 @@ describe("Modul Users (CRUD ASN & Asesor) — TDD Tahap 4", () => {
       expect(
         json.data.every((u: any) => u.jenjang_jabatan === "ADMINISTRATOR")
       ).toBe(true);
+    });
+
+    it("harus dapat memfilter pengguna berdasarkan unit_kerja_id", async () => {
+      // 1. Insert dummy unit kerja karena ada foreign key constraint
+      await db.insert(unitKerja).values({
+        id: "TEST_UNIT_99",
+        nama: "UNIT UJI COBA TDD",
+      }).onDuplicateKeyUpdate({ set: { nama: "UNIT UJI COBA TDD" } });
+
+      await db.update(users).set({ unit_kerja_id: "TEST_UNIT_99" }).where(eq(users.id, adminId));
+
+      const res = await app.handle(
+        new Request("http://localhost/api/users?unit_kerja_id=TEST_UNIT_99", {
+          headers: { Authorization: `Bearer ${adminToken}` },
+        })
+      );
+      expect(res.status).toBe(200);
+      const json = (await res.json()) as any;
+      expect(json.data.length).toBeGreaterThan(0);
+      expect(json.data.every((u: any) => u.unit_kerja_id === "TEST_UNIT_99")).toBe(true);
+
+      // Kembalikan & hapus dummy unit
+      await db.update(users).set({ unit_kerja_id: null }).where(eq(users.id, adminId));
+      await db.delete(unitKerja).where(eq(unitKerja.id, "TEST_UNIT_99"));
+    });
+
+    it("harus mendukung parameter limit hingga 1000", async () => {
+      const res = await app.handle(
+        new Request("http://localhost/api/users?limit=500", {
+          headers: { Authorization: `Bearer ${adminToken}` },
+        })
+      );
+      expect(res.status).toBe(200);
+      const json = (await res.json()) as any;
+      expect(json.pagination.limit).toBe(500);
     });
   });
 
