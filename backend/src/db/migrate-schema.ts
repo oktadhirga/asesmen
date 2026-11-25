@@ -91,6 +91,97 @@ async function runMigration() {
       await conn.query("ALTER TABLE assessment_sessions ADD COLUMN token_sesi varchar(20) NULL");
     }
 
+    if (!sessColNames.includes("tujuan_asesmen")) {
+      console.log("Menambahkan kolom tujuan_asesmen ke assessment_sessions...");
+      await conn.query(`
+        ALTER TABLE assessment_sessions
+        ADD COLUMN tujuan_asesmen ENUM(
+          'PEMETAAN_DALAM_JABATAN',
+          'PROYEKSI_JABATAN_LEBIH_TINGGI',
+          'PENDALAMAN_SUKSESOR',
+          'KENAIKAN_KELAS_JABATAN',
+          'SELEKSI_MUTASI_ANTAR_INSTANSI'
+        ) NOT NULL DEFAULT 'PEMETAAN_DALAM_JABATAN'
+      `);
+    }
+
+    console.log("Membuat tabel test_modules...");
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS test_modules (
+        id int AUTO_INCREMENT PRIMARY KEY,
+        kode varchar(50) NOT NULL UNIQUE,
+        nama varchar(255) NOT NULL,
+        jenis_tes ENUM('MANAJERIAL_L1', 'MANAJERIAL_L2', 'POTENSI', 'TEKNIS') NOT NULL,
+        deskripsi text NULL,
+        durasi_menit_default int NOT NULL DEFAULT 60,
+        created_at timestamp DEFAULT CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    console.log("Membuat tabel session_sub_tests...");
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS session_sub_tests (
+        id int AUTO_INCREMENT PRIMARY KEY,
+        session_id int NOT NULL,
+        test_module_id int NULL,
+        jenis_tes ENUM('MANAJERIAL_L1', 'MANAJERIAL_L2', 'POTENSI', 'TEKNIS') NOT NULL,
+        urutan int NOT NULL DEFAULT 1,
+        durasi_menit int NOT NULL DEFAULT 60,
+        created_at timestamp DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT fk_sst_session FOREIGN KEY (session_id) REFERENCES assessment_sessions (id) ON DELETE CASCADE,
+        CONSTRAINT fk_sst_module FOREIGN KEY (test_module_id) REFERENCES test_modules (id) ON DELETE SET NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    console.log("Membuat tabel participant_sub_tests...");
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS participant_sub_tests (
+        id int AUTO_INCREMENT PRIMARY KEY,
+        session_participant_id int NOT NULL,
+        session_sub_test_id int NOT NULL,
+        status ENUM('BELUM_MULAI', 'SEDANG_MENGERJAKAN', 'SELESAI') NOT NULL DEFAULT 'BELUM_MULAI',
+        waktu_mulai timestamp NULL,
+        waktu_selesai timestamp NULL,
+        skor_mentah decimal(8,2) NOT NULL DEFAULT '0.00',
+        skor_terkonversi decimal(8,2) NOT NULL DEFAULT '0.00',
+        kategori_hasil varchar(100) NULL,
+        created_at timestamp DEFAULT CURRENT_TIMESTAMP,
+        updated_at timestamp DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT fk_pst_participant FOREIGN KEY (session_participant_id) REFERENCES session_participants (id) ON DELETE CASCADE,
+        CONSTRAINT fk_pst_sub_test FOREIGN KEY (session_sub_test_id) REFERENCES session_sub_tests (id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // Check questions columns
+    const [qCols]: any = await conn.query("SHOW COLUMNS FROM questions");
+    const qColNames = qCols.map((c: any) => c.Field);
+    if (!qColNames.includes("test_module_id")) {
+      console.log("Menambahkan kolom test_module_id ke questions...");
+      await conn.query(`
+        ALTER TABLE questions
+        ADD COLUMN test_module_id int NULL,
+        ADD CONSTRAINT fk_questions_module FOREIGN KEY (test_module_id) REFERENCES test_modules (id) ON DELETE SET NULL
+      `);
+    }
+    if (!qColNames.includes("tipe_soal")) {
+      console.log("Menambahkan kolom tipe_soal ke questions...");
+      await conn.query(`
+        ALTER TABLE questions
+        ADD COLUMN tipe_soal ENUM('SJT', 'MULTIPLE_CHOICE', 'LIKERT') NOT NULL DEFAULT 'SJT'
+      `);
+    }
+
+    // Check question_options columns
+    const [qoCols]: any = await conn.query("SHOW COLUMNS FROM question_options");
+    const qoColNames = qoCols.map((c: any) => c.Field);
+    if (!qoColNames.includes("is_correct")) {
+      console.log("Menambahkan kolom is_correct ke question_options...");
+      await conn.query(`
+        ALTER TABLE question_options
+        ADD COLUMN is_correct tinyint(1) NOT NULL DEFAULT 0
+      `);
+    }
+
     // Check session_participants columns
     const [partCols]: any = await conn.query("SHOW COLUMNS FROM session_participants");
     const partColNames = partCols.map((c: any) => c.Field);

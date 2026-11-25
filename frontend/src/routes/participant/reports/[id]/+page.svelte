@@ -11,6 +11,7 @@
     RadarChart,
   } from "../../../../lib/components/ui";
   import type { ParticipantReport, RadarDimensionItem, Competency } from "../../../../lib/types";
+  import { TUJUAN_ASESMEN_LABELS } from "../../../../lib/types";
 
   const participantId = $derived(Number(page.params.id));
 
@@ -282,6 +283,15 @@
                 <td class="col-sep">:</td>
                 <td class="col-val font-semibold">{report.session.judul}</td>
               </tr>
+              {#if (report.session as any).tujuan_asesmen}
+                <tr>
+                  <td class="col-label">Tujuan Asesmen</td>
+                  <td class="col-sep">:</td>
+                  <td class="col-val font-medium text-emerald-800">
+                    🎯 {TUJUAN_ASESMEN_LABELS[(report.session as any).tujuan_asesmen as keyof typeof TUJUAN_ASESMEN_LABELS] || (report.session as any).tujuan_asesmen}
+                  </td>
+                </tr>
+              {/if}
               <tr>
                 <td class="col-label">Kode Sesi</td>
                 <td class="col-sep">:</td>

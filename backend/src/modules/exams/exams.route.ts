@@ -235,6 +235,46 @@ export const examsRoute = new Elysia()
           }),
         }
       )
+
+      // 7. POST /api/exams/:participantId/sub-test/:subTestId/submit (Submit Sub-Tes Tertentu)
+      .post(
+        "/:participantId/sub-test/:subTestId/submit",
+        async ({ params, user, set }) => {
+          if (!user) {
+            set.status = 401;
+            return { success: false, message: "Token autentikasi tidak ditemukan" };
+          }
+
+          try {
+            const data = await ExamsService.submitSubTest(
+              user.id,
+              Number(params.participantId),
+              Number(params.subTestId),
+              user.role
+            );
+
+            return {
+              success: true,
+              message: data.is_all_completed
+                ? "Seluruh rangkaian sub-tes ujian telah selesai."
+                : "Sub-tes berhasil diselesaikan. Melanjutkan ke sub-tes berikutnya.",
+              data,
+            };
+          } catch (error: any) {
+            set.status = 400;
+            return {
+              success: false,
+              message: error.message || "Gagal mengumpulkan sub-tes",
+            };
+          }
+        },
+        {
+          params: t.Object({
+            participantId: t.String(),
+            subTestId: t.String(),
+          }),
+        }
+      )
   );
 
 export type ExamsRoute = typeof examsRoute;

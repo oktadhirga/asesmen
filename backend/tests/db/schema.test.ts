@@ -2,8 +2,8 @@ import { describe, it, expect } from "bun:test";
 import * as schema from "../../src/db/schema";
 import { getTableColumns } from "drizzle-orm";
 
-describe("Database Schema Definitions (TDD Tahap 1 & Tahap 14.1)", () => {
-  it("should export all 11 required tables (7 inti + 4 master kamus ASN)", () => {
+describe("Database Schema Definitions (TDD Tahap 1 & Tahap 14.1 & Multi-Tes)", () => {
+  it("should export all required tables (inti + kamus ASN + multi-tes)", () => {
     expect(schema.users).toBeDefined();
     expect(schema.competencies).toBeDefined();
     expect(schema.questions).toBeDefined();
@@ -16,6 +16,10 @@ describe("Database Schema Definitions (TDD Tahap 1 & Tahap 14.1)", () => {
     expect(schema.standarKompetensiJabatan).toBeDefined();
     expect(schema.competencyLevels).toBeDefined();
     expect(schema.competencyIndicators).toBeDefined();
+    // Tabel multi-tes modular baru
+    expect((schema as any).testModules).toBeDefined();
+    expect((schema as any).sessionSubTests).toBeDefined();
+    expect((schema as any).participantSubTests).toBeDefined();
   });
 
   it("users table should have correct columns and constraints with jenjang_jabatan_id FK", () => {

@@ -10,6 +10,48 @@ export type KategoriKompetensi = "MANAJERIAL" | "SOSIO_KULTURAL";
 
 export type SessionStatus = "DRAFT" | "BERJALAN" | "SELESAI";
 
+export type TujuanAsesmen =
+  | "PEMETAAN_DALAM_JABATAN"
+  | "PROYEKSI_JABATAN_LEBIH_TINGGI"
+  | "PENDALAMAN_SUKSESOR"
+  | "KENAIKAN_KELAS_JABATAN"
+  | "SELEKSI_MUTASI_ANTAR_INSTANSI";
+
+export const TUJUAN_ASESMEN_LABELS: Record<TujuanAsesmen, string> = {
+  PEMETAAN_DALAM_JABATAN: "Pemetaan dalam jabatan",
+  PROYEKSI_JABATAN_LEBIH_TINGGI: "Proyeksi pada jabatan yang lebih tinggi",
+  PENDALAMAN_SUKSESOR: "Pendalaman suksesor",
+  KENAIKAN_KELAS_JABATAN: "Kenaikan kelas jabatan",
+  SELEKSI_MUTASI_ANTAR_INSTANSI: "Seleksi mutasi antar instansi",
+};
+
+export type JenisTes =
+  | "MANAJERIAL_L1"
+  | "MANAJERIAL_L2"
+  | "POTENSI"
+  | "TEKNIS";
+
+export const JENIS_TES_LABELS: Record<JenisTes, string> = {
+  MANAJERIAL_L1: "Kompetensi Manajerial dan Sosial Kultural Level 1",
+  MANAJERIAL_L2: "Kompetensi Manajerial dan Sosial Kultural Level 2",
+  POTENSI: "Potensi",
+  TEKNIS: "Kompetensi Teknis",
+};
+
+export interface SessionSubTest {
+  id?: number;
+  session_id?: number;
+  test_module_id?: number | null;
+  jenis_tes: JenisTes;
+  urutan: number;
+  durasi_menit: number;
+  nama_modul?: string | null;
+  kode_modul?: string | null;
+  status?: "BELUM_MULAI" | "SEDANG_MENGERJAKAN" | "SELESAI";
+  waktu_mulai?: string | null;
+  waktu_selesai?: string | null;
+}
+
 export type ParticipantStatus = "TERDAFTAR" | "SEDANG_MENGERJAKAN" | "SELESAI";
 
 export type KategoriKelulusan = "MS" | "MMS" | "KMS";
@@ -138,6 +180,8 @@ export interface AssessmentSession {
   target_jenjang_id?: number | null;
   target_jenjang_nama?: string | null;
   target_level?: number | null;
+  tujuan_asesmen?: TujuanAsesmen;
+  sub_tests?: SessionSubTest[];
   created_at: string;
   total_peserta?: number;
   participants?: SessionParticipant[];

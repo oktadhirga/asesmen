@@ -2,12 +2,26 @@
   import { onMount } from "svelte";
   import { ApiClient } from "../../../lib/api/client";
   import { Card, Badge, Button, Input, Modal, Alert } from "../../../lib/components/ui";
-  import type { AssessmentSession } from "../../../lib/types";
+  import {
+    TUJUAN_ASESMEN_LABELS,
+    JENIS_TES_LABELS,
+    type AssessmentSession,
+    type TujuanAsesmen,
+    type JenisTes,
+  } from "../../../lib/types";
   import {
     toWibDateTimeLocalInput,
     wibLocalInputToIso,
     formatWibDateTime,
   } from "../../../lib/utils/date";
+
+  interface SubTestOption {
+    jenis_tes: JenisTes;
+    label: string;
+    deskripsi: string;
+    selected: boolean;
+    durasi_menit: number;
+  }
 
   let sessions = $state<AssessmentSession[]>([]);
   let isLoading = $state(true);
@@ -24,6 +38,37 @@
   let newWaktuMulai = $state("");
   let newWaktuSelesai = $state("");
   let newTargetJenjang = $state<string>("1");
+  let newTujuanAsesmen = $state<TujuanAsesmen>("PEMETAAN_DALAM_JABATAN");
+  let newSubTests = $state<SubTestOption[]>([
+    {
+      jenis_tes: "MANAJERIAL_L1",
+      label: "Kompetensi Manajerial & Sosial Kultural Level 1",
+      deskripsi: "PermenPANRB 38/2017 (Level 1) — SJT 4 Opsi Berbobot",
+      selected: true,
+      durasi_menit: 60,
+    },
+    {
+      jenis_tes: "MANAJERIAL_L2",
+      label: "Kompetensi Manajerial & Sosial Kultural Level 2",
+      deskripsi: "PermenPANRB 38/2017 (Level 2) — SJT 4 Opsi Berbobot",
+      selected: false,
+      durasi_menit: 60,
+    },
+    {
+      jenis_tes: "POTENSI",
+      label: "Potensi",
+      deskripsi: "Uji Daya Nalar & Logika — Penormaan Stanine 1-9 (Rendah/Sedang/Tinggi)",
+      selected: false,
+      durasi_menit: 30,
+    },
+    {
+      jenis_tes: "TEKNIS",
+      label: "Kompetensi Teknis",
+      deskripsi: "Pemahaman Tugas Teknis — Kategori Predikat (Sangat Baik / Baik / Cukup)",
+      selected: false,
+      durasi_menit: 45,
+    },
+  ]);
   let modalErrorMessage = $state<string | null>(null);
 
   // Modal Edit Sesi
@@ -35,6 +80,7 @@
   let editWaktuMulai = $state("");
   let editWaktuSelesai = $state("");
   let editTargetJenjang = $state<string>("1");
+  let editTujuanAsesmen = $state<TujuanAsesmen>("PEMETAAN_DALAM_JABATAN");
   let editModalErrorMessage = $state<string | null>(null);
   let isEditSubmitting = $state(false);
 
@@ -61,8 +107,39 @@
     newKodeSesi = randomCode;
     newJudul = "";
     newDeskripsi = "";
-    newDurasiMenit = 90;
     newTargetJenjang = "1";
+    newTujuanAsesmen = "PEMETAAN_DALAM_JABATAN";
+    newSubTests = [
+      {
+        jenis_tes: "MANAJERIAL_L1",
+        label: "Kompetensi Manajerial & Sosial Kultural Level 1",
+        deskripsi: "PermenPANRB 38/2017 (Level 1) — SJT 4 Opsi Berbobot",
+        selected: true,
+        durasi_menit: 60,
+      },
+      {
+        jenis_tes: "MANAJERIAL_L2",
+        label: "Kompetensi Manajerial & Sosial Kultural Level 2",
+        deskripsi: "PermenPANRB 38/2017 (Level 2) — SJT 4 Opsi Berbobot",
+        selected: false,
+        durasi_menit: 60,
+      },
+      {
+        jenis_tes: "POTENSI",
+        label: "Potensi",
+        deskripsi: "Uji Daya Nalar & Logika — Penormaan Stanine 1-9 (Rendah/Sedang/Tinggi)",
+        selected: false,
+        durasi_menit: 30,
+      },
+      {
+        jenis_tes: "TEKNIS",
+        label: "Kompetensi Teknis",
+        deskripsi: "Pemahaman Tugas Teknis — Kategori Predikat (Sangat Baik / Baik / Cukup)",
+        selected: false,
+        durasi_menit: 45,
+      },
+    ];
+    newDurasiMenit = 60;
     modalErrorMessage = null;
 
     const now = new Date();
@@ -92,15 +169,32 @@
       return;
     }
 
+    const selectedSubTests = newSubTests
+      .filter((st) => st.selected)
+      .map((st, idx) => ({
+        jenis_tes: st.jenis_tes,
+        durasi_menit: Number(st.durasi_menit) || 30,
+        urutan: idx + 1,
+      }));
+
+    if (selectedSubTests.length === 0) {
+      modalErrorMessage = "Pilih minimal 1 jenis sub-tes yang akan diujikan dalam sesi ini.";
+      return;
+    }
+
+    const calculatedDurasi = selectedSubTests.reduce((acc, st) => acc + st.durasi_menit, 0);
+
     isSubmitting = true;
 
     try {
       const payload: any = {
         kode_sesi: newKodeSesi.trim(),
         judul: newJudul.trim(),
-        durasi_menit: Number(newDurasiMenit) || 60,
+        durasi_menit: calculatedDurasi,
         waktu_mulai: isoMulai,
         waktu_selesai: isoSelesai,
+        tujuan_asesmen: newTujuanAsesmen,
+        sub_tests: selectedSubTests,
       };
 
       if (newDeskripsi.trim()) {
@@ -131,6 +225,7 @@
     editJudul = session.judul;
     editDeskripsi = session.deskripsi || "";
     editDurasiMenit = session.durasi_menit || 90;
+    editTujuanAsesmen = session.tujuan_asesmen || "PEMETAAN_DALAM_JABATAN";
 
     if (session.target_level) {
       editTargetJenjang = String(session.target_level);
@@ -203,6 +298,7 @@
 
       if (editingSession.status === "DRAFT") {
         payload.target_jenjang = editTargetJenjang;
+        payload.tujuan_asesmen = editTujuanAsesmen;
       }
 
       const res = await ApiClient.put(`/sessions/${editingSession.id}`, payload);
@@ -337,6 +433,20 @@
                         Level {session.target_level || (session.target_jenjang === 'JPT' || session.target_jenjang === 'JPT_PRATAMA' ? 4 : session.target_jenjang === 'ADMINISTRATOR' ? 3 : session.target_jenjang === 'PENGAWAS' ? 2 : session.target_jenjang === 'JPT_UTAMA' ? 5 : 1)}
                       </span>
                     {/if}
+                    {#if session.tujuan_asesmen}
+                      <span class="session-tujuan-pill" title="Tujuan Asesmen">
+                        🎯 {TUJUAN_ASESMEN_LABELS[session.tujuan_asesmen] || session.tujuan_asesmen}
+                      </span>
+                    {/if}
+                    {#if session.sub_tests && session.sub_tests.length > 0}
+                      <div class="sub-tests-tags">
+                        {#each session.sub_tests as st}
+                          <span class="sub-test-tag" title={JENIS_TES_LABELS[st.jenis_tes] || st.jenis_tes}>
+                            {st.urutan}. {st.jenis_tes === 'MANAJERIAL_L1' ? 'Manajerial L1' : st.jenis_tes === 'MANAJERIAL_L2' ? 'Manajerial L2' : st.jenis_tes === 'POTENSI' ? 'Potensi' : 'Teknis'} ({st.durasi_menit}m)
+                          </span>
+                        {/each}
+                      </div>
+                    {/if}
                     {#if session.deskripsi}
                       <small class="session-desc-text">{session.deskripsi}</small>
                     {/if}
@@ -454,10 +564,71 @@
       disabled={isSubmitting}
     />
 
+    <div class="form-group">
+      <label for="select-tujuan-asesmen" class="form-label">
+        🎯 Tujuan Asesmen
+      </label>
+      <select
+        id="select-tujuan-asesmen"
+        class="form-select font-medium"
+        bind:value={newTujuanAsesmen}
+        disabled={isSubmitting}
+      >
+        <option value="PEMETAAN_DALAM_JABATAN">1. Pemetaan dalam jabatan</option>
+        <option value="PROYEKSI_JABATAN_LEBIH_TINGGI">2. Proyeksi pada jabatan yang lebih tinggi</option>
+        <option value="PENDALAMAN_SUKSESOR">3. Pendalaman suksesor</option>
+        <option value="KENAIKAN_KELAS_JABATAN">4. Kenaikan kelas jabatan</option>
+        <option value="SELEKSI_MUTASI_ANTAR_INSTANSI">5. Seleksi mutasi antar instansi</option>
+      </select>
+    </div>
+
+    <!-- Pilihan Sub-Tes Modular -->
+    <div class="form-group sub-tests-config-section">
+      <div class="section-title-row">
+        <span class="form-label" style="margin: 0;">📋 Jenis Tes &amp; Sub-Tes (Pilih Mandiri)</span>
+        <span class="total-duration-badge">
+          Total Durasi: <strong>{newSubTests.filter((s) => s.selected).reduce((a, b) => a + (Number(b.durasi_menit) || 0), 0)} Menit</strong>
+        </span>
+      </div>
+      <div class="sub-tests-list">
+        {#each newSubTests as st, idx}
+          <div class="sub-test-item {st.selected ? 'selected' : ''}">
+            <div class="sub-test-check">
+              <input
+                type="checkbox"
+                id={`subtest-check-${idx}`}
+                bind:checked={st.selected}
+                disabled={isSubmitting}
+              />
+              <label for={`subtest-check-${idx}`} class="sub-test-info-label">
+                <span class="sub-test-name">{idx + 1}. {st.label}</span>
+                <span class="sub-test-desc">{st.deskripsi}</span>
+              </label>
+            </div>
+            {#if st.selected}
+              <div class="sub-test-duration-input">
+                <label for={`subtest-duration-${idx}`} class="duration-mini-label">Durasi:</label>
+                <input
+                  type="number"
+                  id={`subtest-duration-${idx}`}
+                  min="5"
+                  max="180"
+                  class="duration-number-field"
+                  bind:value={st.durasi_menit}
+                  disabled={isSubmitting}
+                />
+                <span class="duration-unit">m</span>
+              </div>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    </div>
+
     <div class="form-row">
       <div class="form-group">
         <label for="select-target-jenjang" class="form-label">
-          Target Level
+          Target Level Standar Jabatan
         </label>
         <select
           id="select-target-jenjang"
@@ -473,15 +644,12 @@
         </select>
       </div>
 
-      <Input
-        label="Durasi Pengerjaan (Menit)"
-        type="number"
-        min="15"
-        max="300"
-        required
-        bind:value={newDurasiMenit}
-        disabled={isSubmitting}
-      />
+      <div class="form-group">
+        <span class="form-label">Total Durasi Ujian</span>
+        <div class="total-duration-display">
+          {newSubTests.filter((s) => s.selected).reduce((a, b) => a + (Number(b.durasi_menit) || 0), 0)} Menit (Otomatis dari sub-tes)
+        </div>
+      </div>
     </div>
 
     <Input
@@ -564,6 +732,22 @@
         bind:value={editJudul}
         disabled={isEditSubmitting}
       />
+
+      <div class="form-group">
+        <label for="select-edit-tujuan-asesmen" class="form-label">🎯 Tujuan Asesmen</label>
+        <select
+          id="select-edit-tujuan-asesmen"
+          class="form-select"
+          bind:value={editTujuanAsesmen}
+          disabled={isEditSubmitting || editingSession.status !== "DRAFT"}
+        >
+          <option value="PEMETAAN_DALAM_JABATAN">1. Pemetaan dalam jabatan</option>
+          <option value="PROYEKSI_JABATAN_LEBIH_TINGGI">2. Proyeksi pada jabatan yang lebih tinggi</option>
+          <option value="PENDALAMAN_SUKSESOR">3. Pendalaman suksesor</option>
+          <option value="KENAIKAN_KELAS_JABATAN">4. Kenaikan kelas jabatan</option>
+          <option value="SELEKSI_MUTASI_ANTAR_INSTANSI">5. Seleksi mutasi antar instansi</option>
+        </select>
+      </div>
 
       <div class="form-row">
         <div class="form-group">
@@ -833,6 +1017,142 @@
     border-top-color: var(--color-brand-primary);
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
+  }
+
+  .session-tujuan-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--color-brand-primary);
+    background: rgba(15, 61, 62, 0.08);
+    padding: 2px 8px;
+    border-radius: var(--radius-sm);
+    margin-top: 4px;
+    width: fit-content;
+  }
+
+  .sub-tests-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 4px;
+  }
+
+  .sub-test-tag {
+    font-size: 10px;
+    font-weight: 500;
+    color: #4b5563;
+    background: #f3f4f6;
+    border: 1px solid #e5e7eb;
+    padding: 1px 6px;
+    border-radius: 4px;
+  }
+
+  .sub-tests-config-section {
+    background: #f9fafb;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-3);
+  }
+
+  .section-title-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: var(--space-2);
+  }
+
+  .total-duration-badge {
+    font-size: 12px;
+    color: var(--color-brand-primary);
+    background: rgba(212, 175, 55, 0.15);
+    padding: 2px 8px;
+    border-radius: 12px;
+  }
+
+  .total-duration-display {
+    padding: var(--space-2) var(--space-3);
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-md);
+    background: #ffffff;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    color: var(--color-brand-primary);
+  }
+
+  .sub-tests-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .sub-test-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: #ffffff;
+    transition: all var(--transition-fast);
+  }
+
+  .sub-test-item.selected {
+    border-color: var(--color-brand-primary);
+    background: #f0fdf4;
+  }
+
+  .sub-test-check {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    cursor: pointer;
+  }
+
+  .sub-test-info-label {
+    display: flex;
+    flex-direction: column;
+    cursor: pointer;
+  }
+
+  .sub-test-name {
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    color: var(--color-text-main);
+  }
+
+  .sub-test-desc {
+    font-size: 11px;
+    color: var(--color-text-muted);
+  }
+
+  .sub-test-duration-input {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+  }
+
+  .duration-mini-label {
+    font-size: 11px;
+    color: var(--color-text-muted);
+  }
+
+  .duration-number-field {
+    width: 55px;
+    padding: 3px 6px;
+    font-size: 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    text-align: center;
+  }
+
+  .duration-unit {
+    font-size: 11px;
+    color: var(--color-text-muted);
   }
 
   @keyframes spin {

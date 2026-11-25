@@ -136,23 +136,44 @@ export const competencyIndicators = mysqlTable(
   ]
 );
 
-// 7. Questions (Situational Judgment Test / SJT)
+// 6b. Test Modules / Paket Modul Soal (Manajerial L1/L2, Potensi, Teknis)
+export const testModules = mysqlTable("test_modules", {
+  id: int("id").primaryKey().autoincrement(),
+  kode: varchar("kode", { length: 50 }).notNull().unique(),
+  nama: varchar("nama", { length: 255 }).notNull(),
+  jenis_tes: mysqlEnum("jenis_tes", [
+    "MANAJERIAL_L1",
+    "MANAJERIAL_L2",
+    "POTENSI",
+    "TEKNIS",
+  ]).notNull(),
+  deskripsi: text("deskripsi"),
+  durasi_menit_default: int("durasi_menit_default").default(60).notNull(),
+  created_at: timestamp("created_at").defaultNow(),
+});
+
+// 7. Questions (Multi-format: SJT, Multiple Choice, Likert)
 export const questions = mysqlTable("questions", {
   id: int("id").primaryKey().autoincrement(),
+  test_module_id: int("test_module_id").references(() => testModules.id),
   competency_id: int("competency_id").references(() => competencies.id),
+  tipe_soal: mysqlEnum("tipe_soal", ["SJT", "MULTIPLE_CHOICE", "LIKERT"])
+    .default("SJT")
+    .notNull(),
   kode_soal: varchar("kode_soal", { length: 50 }),
   skenario_kasus: text("skenario_kasus").notNull(),
   target_level: int("target_level").default(1),
   created_at: timestamp("created_at").defaultNow(),
 });
 
-// 8. Question Options (4 Opsi berbobot 1 s.d. 4)
+// 8. Question Options (Opsi berbobot dan/atau kunci jawaban)
 export const questionOptions = mysqlTable("question_options", {
   id: int("id").primaryKey().autoincrement(),
   question_id: int("question_id").references(() => questions.id),
-  label: varchar("label", { length: 5 }).notNull(), // A, B, C, D
+  label: varchar("label", { length: 5 }).notNull(), // A, B, C, D, E
   teks_opsi: text("teks_opsi").notNull(),
-  bobot_nilai: int("bobot_nilai").notNull(), // 1, 2, 3, 4
+  bobot_nilai: int("bobot_nilai").default(0).notNull(), // 1, 2, 3, 4 atau 0
+  is_correct: boolean("is_correct").default(false).notNull(),
 });
 
 // 9. Assessment Sessions
@@ -168,6 +189,15 @@ export const assessmentSessions = mysqlTable(
     waktu_selesai: timestamp("waktu_selesai").notNull(),
     durasi_menit: int("durasi_menit").default(60).notNull(),
     target_jenjang_id: int("target_jenjang_id"),
+    tujuan_asesmen: mysqlEnum("tujuan_asesmen", [
+      "PEMETAAN_DALAM_JABATAN",
+      "PROYEKSI_JABATAN_LEBIH_TINGGI",
+      "PENDALAMAN_SUKSESOR",
+      "KENAIKAN_KELAS_JABATAN",
+      "SELEKSI_MUTASI_ANTAR_INSTANSI",
+    ])
+      .default("PEMETAAN_DALAM_JABATAN")
+      .notNull(),
     status: mysqlEnum("status", ["DRAFT", "BERJALAN", "SELESAI"])
       .default("DRAFT")
       .notNull(),
@@ -177,6 +207,39 @@ export const assessmentSessions = mysqlTable(
       name: "fk_sess_jenjang",
       columns: [table.target_jenjang_id],
       foreignColumns: [jenjangJabatan.id],
+    }),
+  ]
+);
+
+// 9b. Session Sub-Tests (Multi-Tes Modular Per Sesi)
+export const sessionSubTests = mysqlTable(
+  "session_sub_tests",
+  {
+    id: int("id").primaryKey().autoincrement(),
+    session_id: int("session_id")
+      .references(() => assessmentSessions.id)
+      .notNull(),
+    test_module_id: int("test_module_id").references(() => testModules.id),
+    jenis_tes: mysqlEnum("jenis_tes", [
+      "MANAJERIAL_L1",
+      "MANAJERIAL_L2",
+      "POTENSI",
+      "TEKNIS",
+    ]).notNull(),
+    urutan: int("urutan").default(1).notNull(),
+    durasi_menit: int("durasi_menit").default(60).notNull(),
+    created_at: timestamp("created_at").defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "fk_sst_session",
+      columns: [table.session_id],
+      foreignColumns: [assessmentSessions.id],
+    }),
+    foreignKey({
+      name: "fk_sst_module",
+      columns: [table.test_module_id],
+      foreignColumns: [testModules.id],
     }),
   ]
 );
@@ -196,6 +259,46 @@ export const sessionParticipants = mysqlTable("session_participants", {
   jpm_percentage: decimal("jpm_percentage", { precision: 5, scale: 2 }).default("0.00"),
   kategori_kelulusan: mysqlEnum("kategori_kelulusan", ["MS", "MMS", "KMS"]),
 });
+
+// 10b. Participant Sub-Tests (Tracking Pengerjaan Sekuensial & Hasil Per Sub-Tes)
+export const participantSubTests = mysqlTable(
+  "participant_sub_tests",
+  {
+    id: int("id").primaryKey().autoincrement(),
+    session_participant_id: int("session_participant_id")
+      .references(() => sessionParticipants.id)
+      .notNull(),
+    session_sub_test_id: int("session_sub_test_id")
+      .references(() => sessionSubTests.id)
+      .notNull(),
+    status: mysqlEnum("status", [
+      "BELUM_MULAI",
+      "SEDANG_MENGERJAKAN",
+      "SELESAI",
+    ])
+      .default("BELUM_MULAI")
+      .notNull(),
+    waktu_mulai: timestamp("waktu_mulai"),
+    waktu_selesai: timestamp("waktu_selesai"),
+    skor_mentah: decimal("skor_mentah", { precision: 8, scale: 2 }).default("0.00"),
+    skor_terkonversi: decimal("skor_terkonversi", { precision: 8, scale: 2 }).default("0.00"),
+    kategori_hasil: varchar("kategori_hasil", { length: 100 }), // Stanine (Rendah/Sedang/Tinggi) atau Predikat
+    created_at: timestamp("created_at").defaultNow(),
+    updated_at: timestamp("updated_at").defaultNow().onUpdateNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "fk_pst_participant",
+      columns: [table.session_participant_id],
+      foreignColumns: [sessionParticipants.id],
+    }),
+    foreignKey({
+      name: "fk_pst_sub_test",
+      columns: [table.session_sub_test_id],
+      foreignColumns: [sessionSubTests.id],
+    }),
+  ]
+);
 
 // 11. Participant Answers (Autosave & Proctoring Record)
 export const participantAnswers = mysqlTable(
@@ -278,10 +381,19 @@ export const competencyIndicatorsRelations = relations(
   })
 );
 
+export const testModulesRelations = relations(testModules, ({ many }) => ({
+  questions: many(questions),
+  subTests: many(sessionSubTests),
+}));
+
 export const questionsRelations = relations(questions, ({ one, many }) => ({
   competency: one(competencies, {
     fields: [questions.competency_id],
     references: [competencies.id],
+  }),
+  testModule: one(testModules, {
+    fields: [questions.test_module_id],
+    references: [testModules.id],
   }),
   options: many(questionOptions),
   answers: many(participantAnswers),
@@ -305,7 +417,23 @@ export const assessmentSessionsRelations = relations(
       fields: [assessmentSessions.target_jenjang_id],
       references: [jenjangJabatan.id],
     }),
+    subTests: many(sessionSubTests),
     participants: many(sessionParticipants),
+  })
+);
+
+export const sessionSubTestsRelations = relations(
+  sessionSubTests,
+  ({ one, many }) => ({
+    session: one(assessmentSessions, {
+      fields: [sessionSubTests.session_id],
+      references: [assessmentSessions.id],
+    }),
+    module: one(testModules, {
+      fields: [sessionSubTests.test_module_id],
+      references: [testModules.id],
+    }),
+    participantSubTests: many(participantSubTests),
   })
 );
 
@@ -321,6 +449,21 @@ export const sessionParticipantsRelations = relations(
       references: [users.id],
     }),
     answers: many(participantAnswers),
+    subTests: many(participantSubTests),
+  })
+);
+
+export const participantSubTestsRelations = relations(
+  participantSubTests,
+  ({ one }) => ({
+    sessionParticipant: one(sessionParticipants, {
+      fields: [participantSubTests.session_participant_id],
+      references: [sessionParticipants.id],
+    }),
+    sessionSubTest: one(sessionSubTests, {
+      fields: [participantSubTests.session_sub_test_id],
+      references: [sessionSubTests.id],
+    }),
   })
 );
 

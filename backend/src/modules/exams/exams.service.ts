@@ -2,13 +2,17 @@ import { db } from "../../db/connection";
 import {
   assessmentSessions,
   sessionParticipants,
+  sessionSubTests,
+  participantSubTests,
+  testModules,
   participantAnswers,
   questions,
   questionOptions,
   jenjangJabatan,
 } from "../../db/schema";
-import { eq, and, sql, inArray } from "drizzle-orm";
+import { eq, and, sql, inArray, asc } from "drizzle-orm";
 import { ReportsService } from "../reports/reports.service";
+import { SessionsService } from "../sessions/sessions.service";
 
 export interface SaveAnswerData {
   question_id: number;
@@ -139,6 +143,74 @@ export class ExamsService {
 
     const sisaWaktu = this.calculateRemainingSeconds(session, updatedPart);
 
+    // Ambil sub-tes sesi jika terkonfigurasi multi-tes
+    const sessionSubTestRows = await db
+      .select({
+        id: sessionSubTests.id,
+        session_id: sessionSubTests.session_id,
+        test_module_id: sessionSubTests.test_module_id,
+        jenis_tes: sessionSubTests.jenis_tes,
+        urutan: sessionSubTests.urutan,
+        durasi_menit: sessionSubTests.durasi_menit,
+      })
+      .from(sessionSubTests)
+      .where(eq(sessionSubTests.session_id, session.id))
+      .orderBy(asc(sessionSubTests.urutan));
+
+    let subTestsResult: any[] | undefined = undefined;
+    let activeSubTest: any | undefined = undefined;
+
+    if (sessionSubTestRows.length > 0) {
+      // Periksa apakah participant_sub_tests sudah dibuat
+      const existingPartSubTests = await db
+        .select()
+        .from(participantSubTests)
+        .where(eq(participantSubTests.session_participant_id, updatedPart.id));
+
+      if (existingPartSubTests.length === 0) {
+        for (let i = 0; i < sessionSubTestRows.length; i++) {
+          const st = sessionSubTestRows[i]!;
+          await db.insert(participantSubTests).values({
+            session_participant_id: updatedPart.id,
+            session_sub_test_id: st.id,
+            status: i === 0 ? "SEDANG_MENGERJAKAN" : "BELUM_MULAI",
+            waktu_mulai: i === 0 ? new Date() : null,
+          });
+        }
+      }
+
+      // Ambil data terkini status participant sub-tests
+      const updatedPartSubTests = await db
+        .select({
+          id: sessionSubTests.id,
+          participant_sub_test_id: participantSubTests.id,
+          session_id: sessionSubTests.session_id,
+          test_module_id: sessionSubTests.test_module_id,
+          jenis_tes: sessionSubTests.jenis_tes,
+          urutan: sessionSubTests.urutan,
+          durasi_menit: sessionSubTests.durasi_menit,
+          status: participantSubTests.status,
+          waktu_mulai: participantSubTests.waktu_mulai,
+          waktu_selesai: participantSubTests.waktu_selesai,
+        })
+        .from(sessionSubTests)
+        .innerJoin(
+          participantSubTests,
+          and(
+            eq(participantSubTests.session_sub_test_id, sessionSubTests.id),
+            eq(participantSubTests.session_participant_id, updatedPart.id)
+          )
+        )
+        .where(eq(sessionSubTests.session_id, session.id))
+        .orderBy(asc(sessionSubTests.urutan));
+
+      subTestsResult = updatedPartSubTests;
+      activeSubTest =
+        updatedPartSubTests.find((st) => st.status === "SEDANG_MENGERJAKAN") ||
+        updatedPartSubTests.find((st) => st.status === "BELUM_MULAI") ||
+        updatedPartSubTests[updatedPartSubTests.length - 1];
+    }
+
     return {
       participant_id: updatedPart.id,
       session_participant_id: updatedPart.id,
@@ -150,6 +222,8 @@ export class ExamsService {
       waktu_login: updatedPart.waktu_login,
       sisa_waktu_detik: sisaWaktu,
       tab_switch_count: updatedPart.tab_switch_count,
+      sub_tests: subTestsResult,
+      active_sub_test: activeSubTest,
     };
   }
 
@@ -529,5 +603,92 @@ export class ExamsService {
       jpm_percentage: reportData.jpm_percentage,
       kategori_kelulusan: reportData.kategori_kelulusan,
     };
+  }
+
+  /**
+   * 7. Submit Sub-Tes Tertentu dalam Sesi Sekuensial
+   */
+  static async submitSubTest(
+    userId: number,
+    participantId: number,
+    subTestId: number,
+    userRole?: string
+  ) {
+    const participant = await this.resolveParticipant(userId, participantId, userRole);
+    const resolvedParticipantId = participant.id;
+
+    // 1. Ambil data sub-tes saat ini
+    const [currentSubTest] = await db
+      .select()
+      .from(sessionSubTests)
+      .where(eq(sessionSubTests.id, subTestId))
+      .limit(1);
+
+    if (!currentSubTest) {
+      throw new Error("Sub-tes asesmen tidak ditemukan.");
+    }
+
+    const now = new Date();
+
+    // 2. Kunci status sub-tes ini ke SELESAI
+    await db
+      .update(participantSubTests)
+      .set({
+        status: "SELESAI",
+        waktu_selesai: now,
+      })
+      .where(
+        and(
+          eq(participantSubTests.session_participant_id, resolvedParticipantId),
+          eq(participantSubTests.session_sub_test_id, subTestId)
+        )
+      );
+
+    // 3. Ambil seluruh sub-tes sesi diurutkan berdasarkan urutan
+    const allSubTests = await db
+      .select()
+      .from(sessionSubTests)
+      .where(eq(sessionSubTests.session_id, currentSubTest.session_id))
+      .orderBy(asc(sessionSubTests.urutan));
+
+    // Cari sub-tes berikutnya yang urutannya lebih besar
+    const nextSubTest = allSubTests.find((st) => st.urutan > currentSubTest.urutan);
+
+    if (nextSubTest) {
+      // Aktifkan sub-tes berikutnya
+      await db
+        .update(participantSubTests)
+        .set({
+          status: "SEDANG_MENGERJAKAN",
+          waktu_mulai: now,
+        })
+        .where(
+          and(
+            eq(participantSubTests.session_participant_id, resolvedParticipantId),
+            eq(participantSubTests.session_sub_test_id, nextSubTest.id)
+          )
+        );
+
+      return {
+        is_all_completed: false,
+        completed_sub_test_id: subTestId,
+        next_sub_test: {
+          id: nextSubTest.id,
+          jenis_tes: nextSubTest.jenis_tes,
+          urutan: nextSubTest.urutan,
+          durasi_menit: nextSubTest.durasi_menit,
+          status: "SEDANG_MENGERJAKAN",
+        },
+      };
+    } else {
+      // Tidak ada sub-tes lagi, selesaikan seluruh sesi ujian
+      await this.submitExam(userId, resolvedParticipantId, userRole);
+
+      return {
+        is_all_completed: true,
+        completed_sub_test_id: subTestId,
+        participant_status: "SELESAI",
+      };
+    }
   }
 }

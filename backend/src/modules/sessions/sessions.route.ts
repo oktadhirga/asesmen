@@ -158,6 +158,8 @@ export const sessionsRoute = new Elysia()
                     ? null
                     : Number(body.target_jenjang_id)
                   : undefined,
+              tujuan_asesmen: body.tujuan_asesmen as any,
+              sub_tests: body.sub_tests as any,
             });
 
             set.status = 201;
@@ -185,6 +187,30 @@ export const sessionsRoute = new Elysia()
             durasi_menit: t.Optional(t.Number({ minimum: 10 })),
             target_jenjang_id: t.Optional(t.Nullable(t.Number())),
             target_jenjang: t.Optional(t.Nullable(t.String())),
+            tujuan_asesmen: t.Optional(
+              t.Union([
+                t.Literal("PEMETAAN_DALAM_JABATAN"),
+                t.Literal("PROYEKSI_JABATAN_LEBIH_TINGGI"),
+                t.Literal("PENDALAMAN_SUKSESOR"),
+                t.Literal("KENAIKAN_KELAS_JABATAN"),
+                t.Literal("SELEKSI_MUTASI_ANTAR_INSTANSI"),
+              ])
+            ),
+            sub_tests: t.Optional(
+              t.Array(
+                t.Object({
+                  test_module_id: t.Optional(t.Number()),
+                  jenis_tes: t.Union([
+                    t.Literal("MANAJERIAL_L1"),
+                    t.Literal("MANAJERIAL_L2"),
+                    t.Literal("POTENSI"),
+                    t.Literal("TEKNIS"),
+                  ]),
+                  durasi_menit: t.Number({ minimum: 1 }),
+                  urutan: t.Optional(t.Number()),
+                })
+              )
+            ),
           }),
         }
       )

@@ -2,12 +2,34 @@ import { db } from "../../db/connection";
 import {
   assessmentSessions,
   sessionParticipants,
+  sessionSubTests,
+  testModules,
   participantAnswers,
   users,
   jenjangJabatan,
 } from "../../db/schema";
-import { eq, and, or, like, sql, inArray, SQL } from "drizzle-orm";
+import { eq, and, or, like, sql, inArray, SQL, asc } from "drizzle-orm";
 import { sanitizeUser } from "../auth/auth.service";
+
+export type TujuanAsesmen =
+  | "PEMETAAN_DALAM_JABATAN"
+  | "PROYEKSI_JABATAN_LEBIH_TINGGI"
+  | "PENDALAMAN_SUKSESOR"
+  | "KENAIKAN_KELAS_JABATAN"
+  | "SELEKSI_MUTASI_ANTAR_INSTANSI";
+
+export type JenisTes =
+  | "MANAJERIAL_L1"
+  | "MANAJERIAL_L2"
+  | "POTENSI"
+  | "TEKNIS";
+
+export interface SubTestInput {
+  test_module_id?: number;
+  jenis_tes: JenisTes;
+  durasi_menit: number;
+  urutan?: number;
+}
 
 export interface CreateSessionData {
   judul: string;
@@ -18,6 +40,8 @@ export interface CreateSessionData {
   durasi_menit?: number;
   target_jenjang?: string | null;
   target_jenjang_id?: number | null;
+  tujuan_asesmen?: TujuanAsesmen;
+  sub_tests?: SubTestInput[];
 }
 
 export interface UpdateSessionData {
@@ -29,7 +53,9 @@ export interface UpdateSessionData {
   durasi_menit?: number;
   target_jenjang?: string | null;
   target_jenjang_id?: number | null;
+  tujuan_asesmen?: TujuanAsesmen;
   status?: "DRAFT" | "BERJALAN" | "SELESAI";
+  sub_tests?: SubTestInput[];
 }
 
 export interface ListSessionsParams {
@@ -108,6 +134,32 @@ export class SessionsService {
   }
 
   /**
+   * Helper penormaan Potensi (Stanine 1-9 & Kategori Rendah/Sedang/Tinggi)
+   */
+  static calculateStaninePotensi(rawScore: number, maxScore: number = 100) {
+    if (maxScore <= 0) return { stanine: 1, percentage: 0, kategori: "Rendah" };
+    const percentage = Math.max(0, Math.min(100, (rawScore / maxScore) * 100));
+    const stanine = Math.min(9, Math.max(1, Math.round((percentage / 100) * 8 + 1)));
+    let kategori = "Sedang";
+    if (stanine <= 3) kategori = "Rendah";
+    else if (stanine >= 7) kategori = "Tinggi";
+    return { stanine, percentage, kategori };
+  }
+
+  /**
+   * Helper penormaan Kompetensi Teknis (Kategori Predikat: Sangat Baik, Baik, Cukup, Kurang)
+   */
+  static calculatePredikatTeknis(rawScore: number, maxScore: number = 100) {
+    if (maxScore <= 0) return { skor: 0, predikat: "Kurang" };
+    const percentage = Math.max(0, Math.min(100, (rawScore / maxScore) * 100));
+    let predikat = "Kurang";
+    if (percentage >= 85) predikat = "Sangat Baik";
+    else if (percentage >= 70) predikat = "Baik";
+    else if (percentage >= 55) predikat = "Cukup";
+    return { skor: percentage, predikat };
+  }
+
+  /**
    * Mengambil daftar sesi asesmen terpaginasi beserta jumlah peserta
    */
   static async listSessions(params: ListSessionsParams = {}) {
@@ -161,6 +213,7 @@ export class SessionsService {
         waktu_selesai: assessmentSessions.waktu_selesai,
         durasi_menit: assessmentSessions.durasi_menit,
         status: assessmentSessions.status,
+        tujuan_asesmen: assessmentSessions.tujuan_asesmen,
         target_jenjang_id: assessmentSessions.target_jenjang_id,
         target_jenjang: jenjangJabatan.kode,
         target_jenjang_nama: jenjangJabatan.nama,
@@ -211,7 +264,7 @@ export class SessionsService {
   }
 
   /**
-   * Mengambil detail satu sesi beserta ringkasan peserta
+   * Mengambil detail satu sesi beserta ringkasan peserta dan sub-tes
    */
   static async getSessionById(id: number) {
     const found = await db
@@ -225,6 +278,7 @@ export class SessionsService {
         waktu_selesai: assessmentSessions.waktu_selesai,
         durasi_menit: assessmentSessions.durasi_menit,
         status: assessmentSessions.status,
+        tujuan_asesmen: assessmentSessions.tujuan_asesmen,
         target_jenjang_id: assessmentSessions.target_jenjang_id,
         target_jenjang: jenjangJabatan.kode,
         target_jenjang_nama: jenjangJabatan.nama,
@@ -242,8 +296,26 @@ export class SessionsService {
     const session = found[0]!;
     const participants = await this.getParticipantsBySessionId(id);
 
+    // Ambil sub-tes sesi
+    const subTestRows = await db
+      .select({
+        id: sessionSubTests.id,
+        session_id: sessionSubTests.session_id,
+        test_module_id: sessionSubTests.test_module_id,
+        jenis_tes: sessionSubTests.jenis_tes,
+        urutan: sessionSubTests.urutan,
+        durasi_menit: sessionSubTests.durasi_menit,
+        nama_modul: testModules.nama,
+        kode_modul: testModules.kode,
+      })
+      .from(sessionSubTests)
+      .leftJoin(testModules, eq(sessionSubTests.test_module_id, testModules.id))
+      .where(eq(sessionSubTests.session_id, id))
+      .orderBy(asc(sessionSubTests.urutan));
+
     return {
       ...session,
+      sub_tests: subTestRows,
       participants,
     };
   }
@@ -281,6 +353,12 @@ export class SessionsService {
 
     const tokenSesi = this.generateTokenSesi();
 
+    // Hitung total durasi jika ada sub-tes
+    let totalDurasi = data.durasi_menit || 60;
+    if (data.sub_tests && data.sub_tests.length > 0) {
+      totalDurasi = data.sub_tests.reduce((acc, st) => acc + (st.durasi_menit || 0), 0) || totalDurasi;
+    }
+
     // 3. Insert ke database
     const [inserted] = await db.insert(assessmentSessions).values({
       judul: data.judul.trim(),
@@ -289,12 +367,28 @@ export class SessionsService {
       token_sesi: tokenSesi,
       waktu_mulai: startTime,
       waktu_selesai: endTime,
-      durasi_menit: data.durasi_menit || 60,
+      durasi_menit: totalDurasi,
       target_jenjang_id: jenjangId,
+      tujuan_asesmen: data.tujuan_asesmen || "PEMETAAN_DALAM_JABATAN",
       status: "DRAFT",
     });
 
     const sessionId = Number(inserted.insertId);
+
+    // 4. Insert sub-tes jika tersedia
+    if (data.sub_tests && data.sub_tests.length > 0) {
+      for (let i = 0; i < data.sub_tests.length; i++) {
+        const st = data.sub_tests[i]!;
+        await db.insert(sessionSubTests).values({
+          session_id: sessionId,
+          test_module_id: st.test_module_id || null,
+          jenis_tes: st.jenis_tes,
+          urutan: st.urutan ?? (i + 1),
+          durasi_menit: st.durasi_menit || 60,
+        });
+      }
+    }
+
     return await this.getSessionById(sessionId);
   }
 

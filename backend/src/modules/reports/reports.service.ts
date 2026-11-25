@@ -116,6 +116,7 @@ export class ReportsService {
           waktu_selesai: assessmentSessions.waktu_selesai,
           durasi_menit: assessmentSessions.durasi_menit,
           status: assessmentSessions.status,
+          tujuan_asesmen: assessmentSessions.tujuan_asesmen,
           target_jenjang_id: assessmentSessions.target_jenjang_id,
           target_jenjang: jenjangJabatan.kode,
         })
@@ -164,6 +165,7 @@ export class ReportsService {
           waktu_selesai: assessmentSessions.waktu_selesai,
           durasi_menit: assessmentSessions.durasi_menit,
           status: assessmentSessions.status,
+          tujuan_asesmen: assessmentSessions.tujuan_asesmen,
           target_jenjang_id: assessmentSessions.target_jenjang_id,
           target_jenjang: jenjangJabatan.kode,
         })
