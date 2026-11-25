@@ -344,7 +344,7 @@ describe("Modul Users (CRUD ASN & Asesor) — TDD Tahap 4", () => {
         .where(eq(users.nip, "199401012021011009"));
 
       const res = await app.handle(
-        new Request(`http://localhost/api/users/${peserta.id}`, {
+        new Request(`http://localhost/api/users/${peserta!.id}`, {
           method: "PUT",
           headers: {
             "Content-Type": "application/json",

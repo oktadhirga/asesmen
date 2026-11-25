@@ -277,15 +277,15 @@ describe("TDD Fitur Tujuan Asesmen & Multi-Tes Modular (Tahap Red)", () => {
 
       seqSessionId = session!.id;
       seqToken = session!.token_sesi!;
-      subTest1Id = session!.sub_tests[0].id;
-      subTest2Id = session!.sub_tests[1].id;
+      subTest1Id = session!.sub_tests![0]!.id;
+      subTest2Id = session!.sub_tests![1]!.id;
 
       // Ubah status sesi ke BERJALAN
       await SessionsService.updateSession(seqSessionId, { status: "BERJALAN" });
 
       // Daftarkan peserta
       const addRes = await SessionsService.addParticipants(seqSessionId, [pesertaUser.id]);
-      participantId = addRes[0].id;
+      participantId = addRes[0]!.id;
     });
 
     it("startExam harus menginisialisasi sub-tes sekuensial (sub-tes 1 SEDANG_MENGERJAKAN, sub-tes 2 BELUM_MULAI)", async () => {

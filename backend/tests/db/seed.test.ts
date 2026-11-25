@@ -61,13 +61,13 @@ describe("Database Seeder (TDD Tahap 2 & Tahap 14.2)", () => {
     const [komp09] = await db.select().from(competencies).where(eq(competencies.kode, "KOMP-09"));
 
     const stdM01 = allStandards.find(
-      (s) => s.jenjang_jabatan_id === jfAhliUtama.id && s.competency_id === komp01.id
+      (s) => s.jenjang_jabatan_id === jfAhliUtama!.id && s.competency_id === komp01!.id
     );
     const stdM02 = allStandards.find(
-      (s) => s.jenjang_jabatan_id === jfAhliUtama.id && s.competency_id === komp02.id
+      (s) => s.jenjang_jabatan_id === jfAhliUtama!.id && s.competency_id === komp02!.id
     );
     const stdSK01 = allStandards.find(
-      (s) => s.jenjang_jabatan_id === jfAhliUtama.id && s.competency_id === komp09.id
+      (s) => s.jenjang_jabatan_id === jfAhliUtama!.id && s.competency_id === komp09!.id
     );
 
     expect(stdM01?.target_level).toBe(5);
