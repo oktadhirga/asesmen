@@ -1203,11 +1203,11 @@ export const initialQuestions = [
 export const initialUsers = [
   {
     nip: "198501012010011001",
-    nama: "Administrator BKD / Asesor Utama",
-    email: "admin.asesmen@bkd.go.id",
+    nama: "Administrator BKPSDM / Asesor Utama",
+    email: "admin.asesmen@bkpsdm.trenggalekkab.go.id",
     role: "ADMIN" as const,
     jabatan: "Analis Kepegawaian Ahli Madya / Asesor SDM Aparatur",
-    instansi: "Badan Kepegawaian Daerah",
+    instansi: "Badan Kepegawaian dan Pengembangan Sumber Daya Manusia",
     unit_kerja: "Bidang Penilaian Kinerja dan Asesmen ASN",
     kode_jenjang: "ADMINISTRATOR",
   },

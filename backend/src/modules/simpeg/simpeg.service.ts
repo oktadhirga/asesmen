@@ -300,7 +300,7 @@ export class SimpegService {
 
   /**
    * Menentukan apakah suatu unit kerja merupakan Unit Kerja Induk / OPD tingkat induk.
-   * Format di SIMPEG BKD Trenggalek: Kode 10 digit yang berakhiran '00000000' (misal: '0100000000', '1000000000').
+   * Format di SIMPEG BKPSDM Trenggalek: Kode 10 digit yang berakhiran '00000000' (misal: '0100000000', '1000000000').
    */
   static isUnitKerjaInduk(id: string): boolean {
     const cleanId = (id || "").trim();

@@ -208,7 +208,7 @@
     }
   }
 
-  // Modal Sinkronisasi SIMPEG BKD Trenggalek (1-Klik Bertahap)
+  // Modal Sinkronisasi SIMPEG BKPSDM Trenggalek (1-Klik Bertahap)
   let isSimpegModalOpen = $state(false);
   let isSyncingSimpeg = $state(false);
   let stopSyncRequested = $state(false);
@@ -958,15 +958,15 @@
   {/snippet}
 </Modal>
 
-<!-- Modal Sinkronisasi SIMPEG BKD Trenggalek -->
+<!-- Modal Sinkronisasi SIMPEG BKPSDM Trenggalek -->
 <Modal
   isOpen={isSimpegModalOpen}
-  title="Sinkronisasi Data Pegawai dari SIMPEG BKD Trenggalek"
+  title="Sinkronisasi Data Pegawai dari SIMPEG BKPSDM Trenggalek"
   onClose={() => (isSimpegModalOpen = false)}
 >
   <div class="simpeg-modal-content">
     <p class="simpeg-info-text">
-      Fitur ini akan menarik data pegawai dari API resmi SIMPEG BKD Trenggalek (<code
+      Fitur ini akan menarik data pegawai dari API resmi SIMPEG BKPSDM Trenggalek (<code
         >https://bkdtrenggalek.net/api_tes/pegawai</code
       >) dan memetakan secara otomatis ke
       <strong>14 Jenjang Jabatan PermenPANRB No. 38 Tahun 2017</strong>.
@@ -982,7 +982,7 @@
     <div class="simpeg-server-card">
       <div class="server-status-pill">
         <span class="status-dot-pulse"></span>
-        <span>Server SIMPEG BKD Trenggalek Terhubung</span>
+        <span>Server SIMPEG BKPSDM Trenggalek Terhubung</span>
       </div>
       <div class="server-meta-info">
         <div class="server-meta-item">

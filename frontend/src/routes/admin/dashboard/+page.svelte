@@ -20,15 +20,15 @@
     try {
       const [usersRes, questionsRes, sessionsRes] = await Promise.all([
         ApiClient.get<{ total: number }>("/users", { limit: 1 }),
-        ApiClient.get<Question[]>("/questions"),
+        ApiClient.get<Question[]>("/questions", { limit: 1 }),
         ApiClient.get<AssessmentSession[]>("/sessions", { limit: 5 }),
       ]);
 
       if (usersRes.success && usersRes.pagination) {
         totalUsers = usersRes.pagination.total;
       }
-      if (questionsRes.success && questionsRes.data) {
-        totalQuestions = questionsRes.data.length;
+      if (questionsRes.success) {
+        totalQuestions = questionsRes.pagination?.total ?? (questionsRes.data ? questionsRes.data.length : 0);
       }
       if (sessionsRes.success && sessionsRes.data) {
         recentSessions = sessionsRes.data;

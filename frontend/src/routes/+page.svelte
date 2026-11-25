@@ -1,11 +1,6 @@
 <script lang="ts">
-  import { Button, Input, Badge, Card, Alert, Modal, RadarChart } from "../lib/components/ui";
+  import { Button, Badge, Card, RadarChart } from "../lib/components/ui";
   import type { RadarDimensionItem } from "../lib/types";
-
-  let isDemoModalOpen = $state(false);
-  let demoInputValue = $state("");
-  let demoInputError = $state("");
-  let demoIsLoading = $state(false);
 
   // Sample data 9 dimensi PermenPANRB 38/2017 untuk demonstrasi Radar Chart
   const sampleRadarData: RadarDimensionItem[] = [
@@ -19,21 +14,6 @@
     { kode: "PK", nama: "Pengambilan Keputusan", kategori: "MANAJERIAL", skor: 3.4, standar: 3, gap: 0.4, persentase_pemenuhan: 113.3 },
     { kode: "PB", nama: "Perekat Bangsa", kategori: "SOSIO_KULTURAL", skor: 3.6, standar: 3, gap: 0.6, persentase_pemenuhan: 120.0 },
   ];
-
-  function toggleLoading() {
-    demoIsLoading = true;
-    setTimeout(() => {
-      demoIsLoading = false;
-    }, 1500);
-  }
-
-  function validateInput() {
-    if (!demoInputValue.trim()) {
-      demoInputError = "Field ini wajib diisi.";
-    } else {
-      demoInputError = "";
-    }
-  }
 </script>
 
 <div class="landing-page container">
@@ -65,26 +45,23 @@
       <Button variant="gold" size="lg" onclick={() => (window.location.href = "/login")}>
         Masuk ke Portal PENTA+
       </Button>
-      <Button variant="outline" size="lg" onclick={() => (isDemoModalOpen = true)}>
-        Buka Dialog Spesifikasi Komponen
-      </Button>
     </div>
   </section>
 
-  <!-- Interactive Grid: Radar Chart & Design System Tokens -->
+  <!-- Interactive Grid: Radar Chart & Platform Capabilities -->
   <div class="showcase-grid">
     <!-- Visualisasi Radar Chart -->
     <Card class="chart-card">
       {#snippet header()}
         <div class="card-title-bar">
-          <h3>Visualisasi Radar Chart 9 Dimensi</h3>
+          <h3>Visualisasi Radar Kompetensi 9 Dimensi</h3>
           <Badge variant="success" size="sm" dot>JPM: 84.5% (MS)</Badge>
         </div>
       {/snippet}
 
       <div class="radar-wrapper">
         <p class="section-desc">
-          Komponen SVG interaktif untuk pemetaan capaian riil vs standar jabatan:
+          Pemetaan capaian riil vs standar jabatan berdasarkan PermenPANRB No. 38 Tahun 2017:
         </p>
         <RadarChart data={sampleRadarData} maxLevel={5} size={420} />
       </div>
@@ -103,147 +80,59 @@
       {/snippet}
     </Card>
 
-    <!-- State Completeness & UI Components Showcase -->
-    <div class="components-column">
-      <Card>
-        {#snippet header()}
-          <h3>State Completeness (Design Tokens)</h3>
-        {/snippet}
+    <!-- Platform Capabilities / Fitur Utama PENTA+ -->
+    <Card class="features-card">
+      {#snippet header()}
+        <div class="card-title-bar">
+          <h3>Fitur &amp; Keunggulan Portal</h3>
+          <Badge variant="gold" size="sm">BKPSDM TRENGGALEK</Badge>
+        </div>
+      {/snippet}
 
-        <div class="component-demo-section">
-          <!-- 1. Buttons State -->
-          <div class="demo-block">
-            <span class="demo-heading">Button Variants & State (Idle, Loading, Disabled)</span>
-            <div class="demo-row">
-              <Button variant="primary" onclick={toggleLoading} isLoading={demoIsLoading}>
-                {demoIsLoading ? "Menyimpan..." : "Primary (Klik Uji Loading)"}
-              </Button>
-              <Button variant="gold">Gold Birokrasi</Button>
-              <Button variant="danger">Danger</Button>
-              <Button variant="secondary" disabled>Disabled</Button>
-            </div>
-          </div>
-
-          <!-- 2. Badges State -->
-          <div class="demo-block">
-            <span class="demo-heading">Status Kelulusan & Akun Badges</span>
-            <div class="demo-row">
-              <Badge variant="success" dot>MS (≥80%)</Badge>
-              <Badge variant="warning" dot>MMS (68-79%)</Badge>
-              <Badge variant="danger" dot>KMS (&lt;68%)</Badge>
-              <Badge variant="gold">ADMIN</Badge>
-              <Badge variant="info">PESERTA</Badge>
-            </div>
-          </div>
-
-          <!-- 3. Inputs State -->
-          <div class="demo-block">
-            <span class="demo-heading">Input Field States (A11y & Validation)</span>
-            <div class="inputs-stack">
-              <Input
-                label="Nomor Induk Pegawai (NIP)"
-                placeholder="Contoh: 198501012010011001"
-                required
-                helperText="18 digit angka resmi identitas ASN"
-                bind:value={demoInputValue}
-                errorMessage={demoInputError}
-                onblur={validateInput}
-              />
-              <Input
-                label="Input Mode Disabled"
-                value="Data Terkunci oleh Administrator"
-                disabled
-              />
-            </div>
-          </div>
-
-          <!-- 4. Alerts State -->
-          <div class="demo-block">
-            <span class="demo-heading">Pemberitahuan Sistem (Accessible Alerts)</span>
-            <Alert variant="warning" title="Peringatan Integritas Proctoring">
-              Sistem mencatat setiap perpindahan tab atau jendela browser selama pengerjaan asesmen SJT.
-            </Alert>
+      <div class="features-list">
+        <div class="feature-item">
+          <div class="feature-icon">🎯</div>
+          <div class="feature-content">
+            <h4>Standar Kompetensi PermenPANRB 38/2017</h4>
+            <p>
+              Mengukur 8 dimensi Manajerial dan 1 Sosio Kultural dengan penilaian Situational Judgment Test (SJT) dan pemetaan Jenjang Jabatan ASN.
+            </p>
           </div>
         </div>
-      </Card>
-    </div>
+
+        <div class="feature-item">
+          <div class="feature-icon">📊</div>
+          <div class="feature-content">
+            <h4>Kalkulasi JPM Dinamis &amp; Gap Analysis</h4>
+            <p>
+              Perhitungan persentase Job Person Match (JPM) otomatis dengan kategori MS, MMS, dan KMS lengkap dengan visualisasi spider radar chart.
+            </p>
+          </div>
+        </div>
+
+        <div class="feature-item">
+          <div class="feature-icon">🔒</div>
+          <div class="feature-content">
+            <h4>Integritas Ujian &amp; Proctoring Terpadu</h4>
+            <p>
+              Sistem mencatat peringatan perpindahan tab atau jendela browser, timer terstandarisasi Waktu Indonesia Barat (WIB), dan token akses ujian unik.
+            </p>
+          </div>
+        </div>
+
+        <div class="feature-item">
+          <div class="feature-icon">🏢</div>
+          <div class="feature-content">
+            <h4>Terintegrasi SIMPEG BKPSDM</h4>
+            <p>
+              Sinkronisasi data master pegawai dan 44 Unit Kerja Induk resmi Kabupaten Trenggalek untuk kemudahan pengelolaan peserta asesmen.
+            </p>
+          </div>
+        </div>
+      </div>
+    </Card>
   </div>
-
-  <!-- Demo Accounts Reference Card -->
-  <Card class="accounts-card">
-    {#snippet header()}
-      <div class="card-title-bar">
-        <h3>Akun Uji Coba Demo (Tersedia di Database)</h3>
-        <Badge variant="info" size="sm">Password: password123</Badge>
-      </div>
-    {/snippet}
-
-    <div class="accounts-grid">
-      <div class="account-item">
-        <Badge variant="gold">ADMIN / ASESOR</Badge>
-        <div class="acc-meta">
-          <strong>NIP: 198501012010011001</strong>
-          <span>Dr. H. Bambang Soeprapto, M.Si</span>
-          <small>Kepala Pusat Penilaian Kompetensi ASN</small>
-        </div>
-      </div>
-
-      <div class="account-item">
-        <Badge variant="info">PESERTA PELAKSANA</Badge>
-        <div class="acc-meta">
-          <strong>NIP: 199505122020121002</strong>
-          <span>Ahmad Fauzi, S.Kom</span>
-          <small>Pranata Komputer Pertama</small>
-        </div>
-      </div>
-
-      <div class="account-item">
-        <Badge variant="info">PESERTA PENGAWAS</Badge>
-        <div class="acc-meta">
-          <strong>NIP: 198808172014032003</strong>
-          <span>Siti Rahmawati, S.E., M.M.</span>
-          <small>Kasubbag Kepegawaian (Eselon IV)</small>
-        </div>
-      </div>
-
-      <div class="account-item">
-        <Badge variant="info">PESERTA ADMINISTRATOR</Badge>
-        <div class="acc-meta">
-          <strong>NIP: 197903252005011004</strong>
-          <span>Ir. Dedi Kusuma, M.Eng</span>
-          <small>Kepala Bidang Mutasi (Eselon III)</small>
-        </div>
-      </div>
-    </div>
-  </Card>
 </div>
-
-<!-- Modal Dialog Demo -->
-<Modal
-  bind:isOpen={isDemoModalOpen}
-  title="Spesifikasi Arsitektur Desain UI/UX ASN"
-  size="md"
->
-  <div class="modal-spec-content">
-    <p>
-      Komponen antarmuka web dibangun dengan prinsip modularitas ketat, pemetaan 4 state inti (Idle, Loading, Error, Disabled), dan kepatuhan standar aksesibilitas WCAG 2.1 Level AA:
-    </p>
-    <ul>
-      <li><strong>A11y</strong>: Navigasi keyboard, kontras warna &gt; 4.5:1, pembaca layar dengan atribut ARIA.</li>
-      <li><strong>Sistem Desain</strong>: Berbasis CSS tokens resmi dengan palet warna Deep Indonesian Royal Navy &amp; Heritage Gold.</li>
-      <li><strong>Visualisasi Data</strong>: SVG Radar Polygon murni yang ringan dan responsif tanpa dependensi grafik eksternal.</li>
-    </ul>
-  </div>
-
-  {#snippet footer()}
-    <Button variant="secondary" onclick={() => (isDemoModalOpen = false)}>
-      Tutup
-    </Button>
-    <Button variant="primary" onclick={() => (window.location.href = "/login")}>
-      Lanjut ke Login
-    </Button>
-  {/snippet}
-</Modal>
 
 <style>
   .landing-page {
@@ -326,7 +215,8 @@
     gap: var(--space-6);
   }
 
-  :global(.chart-card) {
+  :global(.chart-card),
+  :global(.features-card) {
     display: flex;
     flex-direction: column;
   }
@@ -347,6 +237,7 @@
   .section-desc {
     font-size: var(--font-size-xs);
     margin-bottom: var(--space-2);
+    color: var(--color-text-muted);
   }
 
   .jpm-summary-bar {
@@ -375,99 +266,59 @@
     color: var(--color-success);
   }
 
-  .components-column {
+  .features-list {
     display: flex;
     flex-direction: column;
-    gap: var(--space-6);
-  }
-
-  .component-demo-section {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-6);
-  }
-
-  .demo-block {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-  }
-
-  .demo-heading {
-    font-size: var(--font-size-xs);
-    font-weight: var(--font-weight-semibold);
-    color: var(--color-text-subtle);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-  }
-
-  .demo-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
-  .inputs-stack {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-  }
-
-  :global(.accounts-card) {
-    margin-top: var(--space-2);
-  }
-
-  .accounts-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
     gap: var(--space-4);
+    padding: var(--space-2) 0;
   }
 
-  .account-item {
+  .feature-item {
     display: flex;
-    flex-direction: column;
     align-items: flex-start;
-    gap: var(--space-2);
-    padding: var(--space-4);
-    background-color: var(--color-bg-subtle);
+    gap: var(--space-4);
+    padding: var(--space-3);
     border-radius: var(--radius-md);
-    border: 1px solid var(--color-border-default);
+    background-color: var(--color-bg-subtle);
+    border: 1px solid var(--color-border-subtle);
+    transition: transform var(--transition-fast), box-shadow var(--transition-fast);
   }
 
-  .acc-meta {
+  .feature-item:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .feature-icon {
+    font-size: 1.5rem;
+    line-height: 1;
+    padding: var(--space-2);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-bg-panel);
+    border: 1px solid var(--color-border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .feature-content {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    font-size: var(--font-size-xs);
+    gap: var(--space-1);
   }
 
-  .acc-meta strong {
+  .feature-content h4 {
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
     color: var(--color-brand-primary);
+    margin: 0;
   }
 
-  .acc-meta span {
-    font-weight: var(--font-weight-medium);
-    color: var(--color-text-main);
-  }
-
-  .acc-meta small {
-    color: var(--color-text-subtle);
-  }
-
-  .modal-spec-content {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    line-height: 1.6;
-  }
-
-  .modal-spec-content ul {
-    padding-left: var(--space-5);
-  }
-
-  .modal-spec-content li {
-    margin-bottom: var(--space-1);
+  .feature-content p {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+    line-height: 1.5;
+    margin: 0;
   }
 
   @media (max-width: 900px) {

@@ -58,7 +58,7 @@
   }
 
   async function handleSyncUnitKerja() {
-    if (!confirm("Apakah Anda ingin menyinkronkan seluruh Master Unit Kerja dari API SIMPEG BKD Trenggalek?")) {
+    if (!confirm("Apakah Anda ingin menyinkronkan seluruh Master Unit Kerja dari API SIMPEG BKPSDM Trenggalek?")) {
       return;
     }
 
@@ -136,7 +136,7 @@
       <div class="stat-icon" aria-hidden="true">⚡</div>
       <div class="stat-info">
         <span class="stat-label">Sumber Data</span>
-        <strong class="stat-value text-gold">API SIMPEG BKD</strong>
+        <strong class="stat-value text-gold">API SIMPEG BKPSDM</strong>
       </div>
     </div>
   </div>
@@ -147,7 +147,7 @@
         <div>
           <h3>Master Unit Organisasi &amp; Perangkat Daerah (Induk)</h3>
           <p class="section-desc">
-            Standarisasi 44 OPD Tingkat Induk (Dinas, Badan, Sekretariat, Kecamatan) dari SIMPEG BKD Trenggalek
+            Standarisasi 44 OPD Tingkat Induk (Dinas, Badan, Sekretariat, Kecamatan) dari SIMPEG BKPSDM Trenggalek
           </p>
         </div>
         <div class="header-buttons">
@@ -197,7 +197,7 @@
         <p>Belum ada data unit kerja yang ditemukan.</p>
         {#if !searchQuery}
           <p class="empty-subtext">
-            Klik tombol <strong>"Sinkron Unit Kerja dari SIMPEG"</strong> di atas untuk mengunduh master unit organisasi resmi BKD Trenggalek.
+            Klik tombol <strong>"Sinkron Unit Kerja dari SIMPEG"</strong> di atas untuk mengunduh master unit organisasi resmi BKPSDM Trenggalek.
           </p>
         {/if}
       </div>
