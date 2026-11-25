@@ -152,14 +152,29 @@ export const testModules = mysqlTable("test_modules", {
   created_at: timestamp("created_at").defaultNow(),
 });
 
-// 7. Questions (Multi-format: SJT, Multiple Choice, Likert)
+// 7. Questions (Multi-format: SJT, Multiple Choice, Likert, Forced Choice)
 export const questions = mysqlTable("questions", {
   id: int("id").primaryKey().autoincrement(),
   test_module_id: int("test_module_id").references(() => testModules.id),
   competency_id: int("competency_id").references(() => competencies.id),
-  tipe_soal: mysqlEnum("tipe_soal", ["SJT", "MULTIPLE_CHOICE", "LIKERT"])
+  jenis_tes: mysqlEnum("jenis_tes", [
+    "MANAJERIAL_L1",
+    "MANAJERIAL_L2",
+    "POTENSI",
+    "TEKNIS",
+  ])
+    .default("MANAJERIAL_L1")
+    .notNull(),
+  tipe_soal: mysqlEnum("tipe_soal", [
+    "SJT",
+    "MULTIPLE_CHOICE",
+    "LIKERT",
+    "FORCED_CHOICE",
+  ])
     .default("SJT")
     .notNull(),
+  kategori_potensi: varchar("kategori_potensi", { length: 100 }),
+  rumpun_teknis: varchar("rumpun_teknis", { length: 255 }),
   kode_soal: varchar("kode_soal", { length: 50 }),
   skenario_kasus: text("skenario_kasus").notNull(),
   target_level: int("target_level").default(1),

@@ -16,9 +16,16 @@ export const questionsRoute = new Elysia()
           const result = await QuestionsService.listQuestions({
             page: query.page ? Number(query.page) : 1,
             limit: query.limit ? Number(query.limit) : 10,
+            test_module_id: query.test_module_id
+              ? Number(query.test_module_id)
+              : undefined,
             competency_id: query.competency_id
               ? Number(query.competency_id)
               : undefined,
+            jenis_tes: query.jenis_tes,
+            tipe_soal: query.tipe_soal,
+            kategori_potensi: query.kategori_potensi,
+            rumpun_teknis: query.rumpun_teknis,
             target_level: query.target_level
               ? Number(query.target_level)
               : undefined,
@@ -35,7 +42,12 @@ export const questionsRoute = new Elysia()
           query: t.Object({
             page: t.Optional(t.String()),
             limit: t.Optional(t.String()),
+            test_module_id: t.Optional(t.String()),
             competency_id: t.Optional(t.String()),
+            jenis_tes: t.Optional(t.String()),
+            tipe_soal: t.Optional(t.String()),
+            kategori_potensi: t.Optional(t.String()),
+            rumpun_teknis: t.Optional(t.String()),
             target_level: t.Optional(t.String()),
             search: t.Optional(t.String()),
           }),
@@ -70,13 +82,22 @@ export const questionsRoute = new Elysia()
         }
       )
 
-      // 3. POST /api/questions (Tambah Soal SJT Baru)
+      // 3. POST /api/questions (Tambah Soal Baru Multi-Format)
       .post(
         "/",
         async ({ body, set }) => {
           try {
             const newQuestion = await QuestionsService.createQuestion({
-              competency_id: Number(body.competency_id),
+              test_module_id: body.test_module_id
+                ? Number(body.test_module_id)
+                : undefined,
+              competency_id: body.competency_id
+                ? Number(body.competency_id)
+                : undefined,
+              jenis_tes: body.jenis_tes as any,
+              tipe_soal: body.tipe_soal as any,
+              kategori_potensi: body.kategori_potensi,
+              rumpun_teknis: body.rumpun_teknis,
               kode_soal: body.kode_soal,
               skenario_kasus: body.skenario_kasus,
               target_level: body.target_level ? Number(body.target_level) : 1,
@@ -86,7 +107,7 @@ export const questionsRoute = new Elysia()
             set.status = 201;
             return {
               success: true,
-              message: "Soal SJT berhasil ditambahkan",
+              message: "Soal berhasil ditambahkan",
               data: newQuestion,
             };
           } catch (error: any) {
@@ -99,20 +120,26 @@ export const questionsRoute = new Elysia()
         },
         {
           body: t.Object({
-            competency_id: t.Number({ error: "competency_id wajib diisi" }),
+            test_module_id: t.Optional(t.Number()),
+            competency_id: t.Optional(t.Number()),
+            jenis_tes: t.Optional(t.String()),
+            tipe_soal: t.Optional(t.String()),
+            kategori_potensi: t.Optional(t.String()),
+            rumpun_teknis: t.Optional(t.String()),
             kode_soal: t.Optional(t.String()),
             skenario_kasus: t.String({
-              minLength: 10,
-              error: "Skenario kasus wajib diisi minimal 10 karakter",
+              minLength: 5,
+              error: "Skenario kasus wajib diisi minimal 5 karakter",
             }),
             target_level: t.Optional(t.Number()),
             options: t.Array(
               t.Object({
                 label: t.String({ minLength: 1, maxLength: 5 }),
                 teks_opsi: t.String({ minLength: 1 }),
-                bobot_nilai: t.Number({ minimum: 1, maximum: 4 }),
+                bobot_nilai: t.Optional(t.Number()),
+                is_correct: t.Optional(t.Boolean()),
               }),
-              { minItems: 4, maxItems: 4 }
+              { minItems: 2 }
             ),
           }),
         }
@@ -126,9 +153,16 @@ export const questionsRoute = new Elysia()
             const updated = await QuestionsService.updateQuestion(
               Number(params.id),
               {
+                test_module_id: body.test_module_id
+                  ? Number(body.test_module_id)
+                  : undefined,
                 competency_id: body.competency_id
                   ? Number(body.competency_id)
                   : undefined,
+                jenis_tes: body.jenis_tes as any,
+                tipe_soal: body.tipe_soal as any,
+                kategori_potensi: body.kategori_potensi,
+                rumpun_teknis: body.rumpun_teknis,
                 kode_soal: body.kode_soal,
                 skenario_kasus: body.skenario_kasus,
                 target_level: body.target_level
@@ -164,18 +198,24 @@ export const questionsRoute = new Elysia()
             id: t.String(),
           }),
           body: t.Object({
+            test_module_id: t.Optional(t.Number()),
             competency_id: t.Optional(t.Number()),
+            jenis_tes: t.Optional(t.String()),
+            tipe_soal: t.Optional(t.String()),
+            kategori_potensi: t.Optional(t.String()),
+            rumpun_teknis: t.Optional(t.String()),
             kode_soal: t.Optional(t.String()),
-            skenario_kasus: t.Optional(t.String()),
+            skenario_kasus: t.Optional(t.String({ minLength: 5 })),
             target_level: t.Optional(t.Number()),
             options: t.Optional(
               t.Array(
                 t.Object({
                   label: t.String({ minLength: 1, maxLength: 5 }),
                   teks_opsi: t.String({ minLength: 1 }),
-                  bobot_nilai: t.Number({ minimum: 1, maximum: 4 }),
+                  bobot_nilai: t.Optional(t.Number()),
+                  is_correct: t.Optional(t.Boolean()),
                 }),
-                { minItems: 4, maxItems: 4 }
+                { minItems: 2 }
               )
             ),
           }),
@@ -200,7 +240,7 @@ export const questionsRoute = new Elysia()
 
           return {
             success: true,
-            message: "Soal dan seluruh opsi berhasil dihapus",
+            message: "Soal berhasil dihapus",
           };
         },
         {
@@ -210,6 +250,3 @@ export const questionsRoute = new Elysia()
         }
       )
   );
-
-export type QuestionsRoute = typeof questionsRoute;
-export default questionsRoute;

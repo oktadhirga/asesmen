@@ -2,8 +2,11 @@
   import { onMount } from "svelte";
   import { ApiClient } from "../../../lib/api/client";
   import { Card, Badge, Button, Input, Modal, Alert } from "../../../lib/components/ui";
-  import type { Question, Competency } from "../../../lib/types";
+  import type { Question, Competency, TipeSoal, JenisTes } from "../../../lib/types";
 
+  type TabCategory = "MANAJERIAL" | "POTENSI" | "TEKNIS";
+
+  let activeTab = $state<TabCategory>("MANAJERIAL");
   let questions = $state<Question[]>([]);
   let competencies = $state<Competency[]>([]);
   let isLoading = $state(true);
@@ -11,35 +14,54 @@
   let errorMessage = $state<string | null>(null);
   let successMessage = $state<string | null>(null);
 
-  // Filter & Pagination state
-  let selectedCompetencyId = $state<string>("");
-  let selectedTargetLevel = $state<string>("");
-  let searchQuery = $state<string>("");
+  // Common pagination state
   let currentPage = $state(1);
-  let pageSize = $state(5); // Default 5 soal per halaman agar tidak terlalu panjang scroll
+  let pageSize = $state(5);
   let totalQuestions = $state(0);
   let totalPages = $state(1);
+  let searchQuery = $state<string>("");
 
-  // Modal Tambah Soal
+  // Filters for Tab Manajerial & Sosial Kultural
+  let selectedManajerialJenis = $state<string>(""); // "" (Semua), "MANAJERIAL_L1", "MANAJERIAL_L2"
+  let selectedCompetencyId = $state<string>("");
+  let selectedTargetLevel = $state<string>("");
+
+  // Filters for Tab Potensi
+  let selectedPotensiTipeSoal = $state<string>(""); // "", "MULTIPLE_CHOICE", "FORCED_CHOICE", "LIKERT"
+  let selectedKategoriPotensi = $state<string>("");
+
+  // Filters for Tab Teknis
+  let selectedRumpunTeknis = $state<string>("");
+
+  // Create Modal state
   let isCreateModalOpen = $state(false);
-  let newCompetencyId = $state<number>(1);
-  let newTargetLevel = $state<number>(3);
-  let newKasus = $state("");
-  let optionA = $state({ teks: "", bobot: 4 });
-  let optionB = $state({ teks: "", bobot: 3 });
-  let optionC = $state({ teks: "", bobot: 2 });
-  let optionD = $state({ teks: "", bobot: 1 });
+  let createJenisTes = $state<JenisTes>("MANAJERIAL_L1");
+  let createTipeSoal = $state<TipeSoal>("SJT");
+  let createCompetencyId = $state<number>(1);
+  let createTargetLevel = $state<number>(3);
+  let createKategoriPotensi = $state<string>("Logika");
+  let createRumpunTeknis = $state<string>("");
+  let createKasus = $state<string>("");
+  let createCorrectOption = $state<string>("A"); // for MULTIPLE_CHOICE
+  let createOptions = $state<Array<{ label: string; teks: string; bobot: number; is_correct?: boolean }>>([
+    { label: "A", teks: "", bobot: 4, is_correct: true },
+    { label: "B", teks: "", bobot: 3, is_correct: false },
+    { label: "C", teks: "", bobot: 2, is_correct: false },
+    { label: "D", teks: "", bobot: 1, is_correct: false },
+  ]);
 
-  // Modal Ubah / Edit Soal
+  // Edit Modal state
   let isEditModalOpen = $state(false);
   let editingQuestion = $state<Question | null>(null);
+  let editJenisTes = $state<JenisTes>("MANAJERIAL_L1");
+  let editTipeSoal = $state<TipeSoal>("SJT");
   let editCompetencyId = $state<number>(1);
   let editTargetLevel = $state<number>(3);
-  let editKasus = $state("");
-  let editOptionA = $state({ teks: "", bobot: 4 });
-  let editOptionB = $state({ teks: "", bobot: 3 });
-  let editOptionC = $state({ teks: "", bobot: 2 });
-  let editOptionD = $state({ teks: "", bobot: 1 });
+  let editKategoriPotensi = $state<string>("");
+  let editRumpunTeknis = $state<string>("");
+  let editKasus = $state<string>("");
+  let editCorrectOption = $state<string>("A");
+  let editOptions = $state<Array<{ label: string; teks: string; bobot: number; is_correct?: boolean }>>([]);
 
   async function loadData(page: number = currentPage) {
     currentPage = page;
@@ -51,13 +73,31 @@
         page: currentPage,
         limit: pageSize,
       };
-      if (selectedCompetencyId) params.competency_id = selectedCompetencyId;
-      if (selectedTargetLevel) params.target_level = selectedTargetLevel;
-      if (searchQuery.trim()) params.search = searchQuery.trim();
+
+      if (searchQuery.trim()) {
+        params.search = searchQuery.trim();
+      }
+
+      if (activeTab === "MANAJERIAL") {
+        if (selectedManajerialJenis) {
+          params.jenis_tes = selectedManajerialJenis;
+        } else {
+          // If not selected, server defaults or we pass param
+        }
+        if (selectedCompetencyId) params.competency_id = selectedCompetencyId;
+        if (selectedTargetLevel) params.target_level = selectedTargetLevel;
+      } else if (activeTab === "POTENSI") {
+        params.jenis_tes = "POTENSI";
+        if (selectedPotensiTipeSoal) params.tipe_soal = selectedPotensiTipeSoal;
+        if (selectedKategoriPotensi.trim()) params.kategori_potensi = selectedKategoriPotensi.trim();
+      } else if (activeTab === "TEKNIS") {
+        params.jenis_tes = "TEKNIS";
+        if (selectedRumpunTeknis.trim()) params.rumpun_teknis = selectedRumpunTeknis.trim();
+      }
 
       const [questionsRes, compRes] = await Promise.all([
         ApiClient.get<Question[]>("/questions", params),
-        ApiClient.get<Competency[]>("/competencies"),
+        competencies.length === 0 ? ApiClient.get<Competency[]>("/competencies") : Promise.resolve(null),
       ]);
 
       if (questionsRes.success && questionsRes.data) {
@@ -70,17 +110,25 @@
           totalPages = 1;
         }
       }
-      if (compRes.success && compRes.data) {
+
+      if (compRes && compRes.success && compRes.data) {
         competencies = compRes.data;
-        if (competencies.length > 0 && !newCompetencyId) {
-          newCompetencyId = competencies[0]!.id;
+        if (competencies.length > 0 && !createCompetencyId) {
+          createCompetencyId = competencies[0]!.id;
         }
       }
     } catch (err: any) {
-      errorMessage = err.message || "Gagal memuat bank soal SJT.";
+      errorMessage = err.message || "Gagal memuat bank soal.";
     } finally {
       isLoading = false;
     }
+  }
+
+  function handleTabChange(tab: TabCategory) {
+    if (activeTab === tab) return;
+    activeTab = tab;
+    currentPage = 1;
+    loadData(1);
   }
 
   function handleFilterChange() {
@@ -93,53 +141,114 @@
     loadData(page);
   }
 
+  function setupOptionsForType(tipe: TipeSoal) {
+    if (tipe === "SJT") {
+      createOptions = [
+        { label: "A", teks: "", bobot: 4 },
+        { label: "B", teks: "", bobot: 3 },
+        { label: "C", teks: "", bobot: 2 },
+        { label: "D", teks: "", bobot: 1 },
+      ];
+    } else if (tipe === "FORCED_CHOICE") {
+      createOptions = [
+        { label: "A", teks: "", bobot: 1 },
+        { label: "B", teks: "", bobot: 1 },
+      ];
+    } else if (tipe === "LIKERT") {
+      createOptions = [
+        { label: "A", teks: "Sangat Setuju", bobot: 5 },
+        { label: "B", teks: "Setuju", bobot: 4 },
+        { label: "C", teks: "Ragu-ragu", bobot: 3 },
+        { label: "D", teks: "Tidak Setuju", bobot: 2 },
+        { label: "E", teks: "Sangat Tidak Setuju", bobot: 1 },
+      ];
+    } else if (tipe === "MULTIPLE_CHOICE") {
+      createCorrectOption = "A";
+      createOptions = [
+        { label: "A", teks: "", bobot: 1, is_correct: true },
+        { label: "B", teks: "", bobot: 0, is_correct: false },
+        { label: "C", teks: "", bobot: 0, is_correct: false },
+        { label: "D", teks: "", bobot: 0, is_correct: false },
+      ];
+    }
+  }
+
   function openCreateModal() {
-    newKasus = "";
-    newTargetLevel = 3;
-    if (competencies.length > 0) newCompetencyId = competencies[0]!.id;
-    optionA = { teks: "", bobot: 4 };
-    optionB = { teks: "", bobot: 3 };
-    optionC = { teks: "", bobot: 2 };
-    optionD = { teks: "", bobot: 1 };
+    createKasus = "";
+    if (activeTab === "MANAJERIAL") {
+      createJenisTes = "MANAJERIAL_L1";
+      createTipeSoal = "SJT";
+      createTargetLevel = 3;
+      if (competencies.length > 0) createCompetencyId = competencies[0]!.id;
+      setupOptionsForType("SJT");
+    } else if (activeTab === "POTENSI") {
+      createJenisTes = "POTENSI";
+      createTipeSoal = "MULTIPLE_CHOICE";
+      createKategoriPotensi = "Logika";
+      setupOptionsForType("MULTIPLE_CHOICE");
+    } else if (activeTab === "TEKNIS") {
+      createJenisTes = "TEKNIS";
+      createTipeSoal = "MULTIPLE_CHOICE";
+      createRumpunTeknis = "Teknologi Informasi";
+      setupOptionsForType("MULTIPLE_CHOICE");
+    }
     isCreateModalOpen = true;
   }
 
   async function handleCreateQuestion() {
-    if (!newKasus.trim()) {
-      errorMessage = "Deskripsi skenario kasus wajib diisi.";
-      return;
-    }
-    if (!optionA.teks.trim() || !optionB.teks.trim() || !optionC.teks.trim() || !optionD.teks.trim()) {
-      errorMessage = "Seluruh 4 pilihan respon (A, B, C, D) wajib diisi.";
+    if (!createKasus.trim()) {
+      errorMessage = "Deskripsi soal/skenario kasus wajib diisi.";
       return;
     }
 
-    // Validasi bobot unik 1, 2, 3, 4
-    const weights = [Number(optionA.bobot), Number(optionB.bobot), Number(optionC.bobot), Number(optionD.bobot)];
-    const uniqueWeights = new Set(weights);
-    if (uniqueWeights.size !== 4 || weights.some((w) => w < 1 || w > 4)) {
-      errorMessage = "Kombinasi bobot nilai opsi jawaban harus tepat mencakup angka 1, 2, 3, dan 4 tanpa duplikasi.";
+    if (createOptions.some((o) => !o.teks.trim())) {
+      errorMessage = "Seluruh opsi jawaban wajib diisi.";
       return;
+    }
+
+    if (createTipeSoal === "SJT") {
+      const weights = createOptions.map((o) => Number(o.bobot));
+      const uniqueWeights = new Set(weights);
+      if (uniqueWeights.size !== 4 || weights.some((w) => w < 1 || w > 4)) {
+        errorMessage = "Bobot nilai SJT harus mencakup angka 1, 2, 3, dan 4 tanpa duplikasi.";
+        return;
+      }
+    } else if (createTipeSoal === "MULTIPLE_CHOICE") {
+      createOptions.forEach((o) => {
+        o.is_correct = o.label === createCorrectOption;
+        o.bobot = o.is_correct ? 1 : 0;
+      });
     }
 
     isSubmitting = true;
     errorMessage = null;
 
     try {
-      const res = await ApiClient.post<Question>("/questions", {
-        competency_id: Number(newCompetencyId),
-        target_level: Number(newTargetLevel),
-        skenario_kasus: newKasus.trim(),
-        options: [
-          { label: "A", teks_opsi: optionA.teks.trim(), bobot_nilai: Number(optionA.bobot) },
-          { label: "B", teks_opsi: optionB.teks.trim(), bobot_nilai: Number(optionB.bobot) },
-          { label: "C", teks_opsi: optionC.teks.trim(), bobot_nilai: Number(optionC.bobot) },
-          { label: "D", teks_opsi: optionD.teks.trim(), bobot_nilai: Number(optionD.bobot) },
-        ],
-      });
+      const payload: Record<string, any> = {
+        jenis_tes: createJenisTes,
+        tipe_soal: createTipeSoal,
+        skenario_kasus: createKasus.trim(),
+        options: createOptions.map((o) => ({
+          label: o.label,
+          teks_opsi: o.teks.trim(),
+          bobot_nilai: Number(o.bobot),
+          is_correct: o.is_correct ?? false,
+        })),
+      };
+
+      if (createJenisTes === "MANAJERIAL_L1" || createJenisTes === "MANAJERIAL_L2") {
+        payload.competency_id = Number(createCompetencyId);
+        payload.target_level = Number(createTargetLevel);
+      } else if (createJenisTes === "POTENSI") {
+        payload.kategori_potensi = createKategoriPotensi.trim();
+      } else if (createJenisTes === "TEKNIS") {
+        payload.rumpun_teknis = createRumpunTeknis.trim();
+      }
+
+      const res = await ApiClient.post<Question>("/questions", payload);
 
       if (res.success) {
-        successMessage = "Butir soal SJT baru berhasil ditambahkan.";
+        successMessage = "Butir soal berhasil ditambahkan ke bank soal.";
         isCreateModalOpen = false;
         await loadData();
       } else {
@@ -154,23 +263,25 @@
 
   function openEditModal(q: Question) {
     editingQuestion = q;
-    editCompetencyId = q.competency_id;
-    editTargetLevel = q.target_level;
+    editJenisTes = (q.jenis_tes || "MANAJERIAL_L1") as JenisTes;
+    editTipeSoal = (q.tipe_soal || "SJT") as TipeSoal;
+    editCompetencyId = q.competency_id || 1;
+    editTargetLevel = q.target_level || 3;
+    editKategoriPotensi = q.kategori_potensi || "";
+    editRumpunTeknis = q.rumpun_teknis || "";
     editKasus = q.skenario_kasus || q.kasus || "";
 
     const opts = q.options || [];
-    const getOpt = (label: string, fallbackIdx: number, defaultBobot: number) => {
-      const found = opts.find((o) => o.label?.toUpperCase() === label) || opts[fallbackIdx];
-      return {
-        teks: found?.teks_opsi || "",
-        bobot: Number(found?.bobot_nilai ?? found?.bobot ?? defaultBobot),
-      };
-    };
+    editOptions = opts.map((o) => ({
+      label: o.label,
+      teks: o.teks_opsi,
+      bobot: Number(o.bobot_nilai ?? o.bobot ?? 0),
+      is_correct: o.is_correct ?? false,
+    }));
 
-    editOptionA = getOpt("A", 0, 4);
-    editOptionB = getOpt("B", 1, 3);
-    editOptionC = getOpt("C", 2, 2);
-    editOptionD = getOpt("D", 3, 1);
+    const correctOpt = editOptions.find((o) => o.is_correct);
+    editCorrectOption = correctOpt ? correctOpt.label : "A";
+
     isEditModalOpen = true;
   }
 
@@ -178,47 +289,55 @@
     if (!editingQuestion) return;
 
     if (!editKasus.trim()) {
-      errorMessage = "Deskripsi skenario kasus wajib diisi.";
-      return;
-    }
-    if (
-      !editOptionA.teks.trim() ||
-      !editOptionB.teks.trim() ||
-      !editOptionC.teks.trim() ||
-      !editOptionD.teks.trim()
-    ) {
-      errorMessage = "Seluruh 4 pilihan respon (A, B, C, D) wajib diisi.";
+      errorMessage = "Deskripsi soal/skenario kasus wajib diisi.";
       return;
     }
 
-    const weights = [
-      Number(editOptionA.bobot),
-      Number(editOptionB.bobot),
-      Number(editOptionC.bobot),
-      Number(editOptionD.bobot),
-    ];
-    const uniqueWeights = new Set(weights);
-    if (uniqueWeights.size !== 4 || weights.some((w) => w < 1 || w > 4)) {
-      errorMessage =
-        "Kombinasi bobot nilai opsi jawaban harus tepat mencakup angka 1, 2, 3, dan 4 tanpa duplikasi.";
+    if (editOptions.some((o) => !o.teks.trim())) {
+      errorMessage = "Seluruh opsi jawaban wajib diisi.";
       return;
+    }
+
+    if (editTipeSoal === "SJT") {
+      const weights = editOptions.map((o) => Number(o.bobot));
+      const uniqueWeights = new Set(weights);
+      if (uniqueWeights.size !== 4 || weights.some((w) => w < 1 || w > 4)) {
+        errorMessage = "Bobot nilai SJT harus mencakup angka 1, 2, 3, dan 4 tanpa duplikasi.";
+        return;
+      }
+    } else if (editTipeSoal === "MULTIPLE_CHOICE") {
+      editOptions.forEach((o) => {
+        o.is_correct = o.label === editCorrectOption;
+        o.bobot = o.is_correct ? 1 : 0;
+      });
     }
 
     isSubmitting = true;
     errorMessage = null;
 
     try {
-      const res = await ApiClient.put<Question>(`/questions/${editingQuestion.id}`, {
-        competency_id: Number(editCompetencyId),
-        target_level: Number(editTargetLevel),
+      const payload: Record<string, any> = {
+        jenis_tes: editJenisTes,
+        tipe_soal: editTipeSoal,
         skenario_kasus: editKasus.trim(),
-        options: [
-          { label: "A", teks_opsi: editOptionA.teks.trim(), bobot_nilai: Number(editOptionA.bobot) },
-          { label: "B", teks_opsi: editOptionB.teks.trim(), bobot_nilai: Number(editOptionB.bobot) },
-          { label: "C", teks_opsi: editOptionC.teks.trim(), bobot_nilai: Number(editOptionC.bobot) },
-          { label: "D", teks_opsi: editOptionD.teks.trim(), bobot_nilai: Number(editOptionD.bobot) },
-        ],
-      });
+        options: editOptions.map((o) => ({
+          label: o.label,
+          teks_opsi: o.teks.trim(),
+          bobot_nilai: Number(o.bobot),
+          is_correct: o.is_correct ?? false,
+        })),
+      };
+
+      if (editJenisTes === "MANAJERIAL_L1" || editJenisTes === "MANAJERIAL_L2") {
+        payload.competency_id = Number(editCompetencyId);
+        payload.target_level = Number(editTargetLevel);
+      } else if (editJenisTes === "POTENSI") {
+        payload.kategori_potensi = editKategoriPotensi.trim();
+      } else if (editJenisTes === "TEKNIS") {
+        payload.rumpun_teknis = editRumpunTeknis.trim();
+      }
+
+      const res = await ApiClient.put<Question>(`/questions/${editingQuestion.id}`, payload);
 
       if (res.success) {
         successMessage = `Butir soal #${editingQuestion.id} berhasil diperbarui.`;
@@ -257,7 +376,7 @@
 </script>
 
 <svelte:head>
-  <title>Bank Soal SJT PermenPANRB — PENTA+ Trenggalek</title>
+  <title>Bank Soal Multi-Tes ASN — PENTA+ Trenggalek</title>
 </svelte:head>
 
 <div class="questions-page">
@@ -273,49 +392,134 @@
     </Alert>
   {/if}
 
+  <!-- Header Card with Nav Tabs -->
   <Card>
     {#snippet header()}
       <div class="header-action-bar">
         <div>
-          <h3>Bank Soal Situational Judgment Test (SJT)</h3>
-          <p class="section-desc">Standar 9 Dimensi Kompetensi PermenPANRB No. 38 Tahun 2017</p>
+          <h3>Bank Soal &amp; Instrumen Asesmen ASN</h3>
+          <p class="section-desc">Pusat Instrumen Uji Kompetensi Manajerial, Sosio Kultural, Potensi, dan Teknis</p>
         </div>
         <Button variant="gold" size="md" onclick={openCreateModal}>
-          + Tambah Butir Soal SJT
+          + Tambah Soal {activeTab === "MANAJERIAL" ? "Manajerial/Soskul" : activeTab === "POTENSI" ? "Potensi" : "Teknis"}
         </Button>
       </div>
     {/snippet}
 
-    <!-- Filter Bar -->
-    <div class="filter-bar">
-      <div class="filter-item">
-        <label for="comp-filter" class="filter-label">Dimensi Kompetensi:</label>
-        <select id="comp-filter" bind:value={selectedCompetencyId} onchange={handleFilterChange} class="select-input">
-          <option value="">Semua 9 Dimensi</option>
-          {#each competencies as c}
-            <option value={c.id}>{c.kode} - {c.nama}</option>
-          {/each}
-        </select>
-      </div>
+    <!-- Tab Bar -->
+    <div class="tabs-nav" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        class="tab-btn"
+        class:active={activeTab === "MANAJERIAL"}
+        aria-selected={activeTab === "MANAJERIAL"}
+        onclick={() => handleTabChange("MANAJERIAL")}
+      >
+        <span class="tab-icon">📋</span>
+        <span>Manajerial &amp; Sosio Kultural</span>
+      </button>
 
-      <div class="filter-item">
-        <label for="level-filter" class="filter-label">Target Level:</label>
-        <select id="level-filter" bind:value={selectedTargetLevel} onchange={handleFilterChange} class="select-input">
-          <option value="">Semua Level (1-5)</option>
-          <option value="1">Level 1</option>
-          <option value="2">Level 2</option>
-          <option value="3">Level 3</option>
-          <option value="4">Level 4</option>
-          <option value="5">Level 5</option>
-        </select>
-      </div>
+      <button
+        type="button"
+        role="tab"
+        class="tab-btn"
+        class:active={activeTab === "POTENSI"}
+        aria-selected={activeTab === "POTENSI"}
+        onclick={() => handleTabChange("POTENSI")}
+      >
+        <span class="tab-icon">🧠</span>
+        <span>Tes Potensi</span>
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        class="tab-btn"
+        class:active={activeTab === "TEKNIS"}
+        aria-selected={activeTab === "TEKNIS"}
+        onclick={() => handleTabChange("TEKNIS")}
+      >
+        <span class="tab-icon">⚙️</span>
+        <span>Kompetensi Teknis</span>
+      </button>
+    </div>
+
+    <!-- Filter Bar Dynamic Per Tab -->
+    <div class="filter-bar">
+      {#if activeTab === "MANAJERIAL"}
+        <div class="filter-item">
+          <label for="manajerial-jenis-filter" class="filter-label">Level Modul:</label>
+          <select id="manajerial-jenis-filter" bind:value={selectedManajerialJenis} onchange={handleFilterChange} class="select-input">
+            <option value="">Semua Level (L1 &amp; L2)</option>
+            <option value="MANAJERIAL_L1">Level 1 (Pelaksana / Pengawas)</option>
+            <option value="MANAJERIAL_L2">Level 2 (Administrator / JF Ahli Madya)</option>
+          </select>
+        </div>
+
+        <div class="filter-item">
+          <label for="comp-filter" class="filter-label">9 Dimensi PermenPANRB:</label>
+          <select id="comp-filter" bind:value={selectedCompetencyId} onchange={handleFilterChange} class="select-input">
+            <option value="">Semua Dimensi</option>
+            {#each competencies as c}
+              <option value={c.id}>{c.kode} - {c.nama}</option>
+            {/each}
+          </select>
+        </div>
+
+        <div class="filter-item">
+          <label for="level-filter" class="filter-label">Target Level:</label>
+          <select id="level-filter" bind:value={selectedTargetLevel} onchange={handleFilterChange} class="select-input">
+            <option value="">Semua Level (1-5)</option>
+            <option value="1">Level 1</option>
+            <option value="2">Level 2</option>
+            <option value="3">Level 3</option>
+            <option value="4">Level 4</option>
+            <option value="5">Level 5</option>
+          </select>
+        </div>
+      {:else if activeTab === "POTENSI"}
+        <div class="filter-item">
+          <label for="potensi-tipe-filter" class="filter-label">Format Soal Potensi:</label>
+          <select id="potensi-tipe-filter" bind:value={selectedPotensiTipeSoal} onchange={handleFilterChange} class="select-input">
+            <option value="">Semua Format</option>
+            <option value="MULTIPLE_CHOICE">Pilihan Ganda (1 Kunci Benar)</option>
+            <option value="FORCED_CHOICE">Forced Choice (A vs B)</option>
+            <option value="LIKERT">Skala Likert Bertingkat</option>
+          </select>
+        </div>
+
+        <div class="filter-item">
+          <label for="potensi-kat-filter" class="filter-label">Sub-Kategori Potensi:</label>
+          <input
+            id="potensi-kat-filter"
+            type="text"
+            placeholder="Logika, Verbal, Gaya Kerja..."
+            bind:value={selectedKategoriPotensi}
+            oninput={handleFilterChange}
+            class="select-input"
+          />
+        </div>
+      {:else if activeTab === "TEKNIS"}
+        <div class="filter-item">
+          <label for="teknis-rumpun-filter" class="filter-label">Rumpun Jabatan Teknis:</label>
+          <input
+            id="teknis-rumpun-filter"
+            type="text"
+            placeholder="Teknologi Informasi, Keuangan..."
+            bind:value={selectedRumpunTeknis}
+            oninput={handleFilterChange}
+            class="select-input"
+          />
+        </div>
+      {/if}
 
       <div class="filter-item search-item">
-        <label for="search-input" class="filter-label">Cari Skenario Kasus:</label>
+        <label for="search-input" class="filter-label">Pencarian Teks Soal:</label>
         <input
           id="search-input"
           type="search"
-          placeholder="Kata kunci kasus..."
+          placeholder="Kata kunci kasus / pertanyaan..."
           bind:value={searchQuery}
           oninput={handleFilterChange}
           class="search-input-field"
@@ -323,17 +527,17 @@
       </div>
     </div>
 
-    <!-- Questions List -->
+    <!-- Questions List Stack -->
     {#if isLoading}
       <div class="loading-state">
         <span class="spinner" aria-hidden="true"></span>
-        <span>Memuat bank butir soal...</span>
+        <span>Memuat butir soal...</span>
       </div>
     {:else if questions.length === 0}
       <div class="empty-state">
-        <p>Tidak ada butir soal yang sesuai dengan kriteria filter.</p>
+        <p>Belum ada butir soal yang sesuai pada kategori ini.</p>
         <Button variant="gold" size="sm" onclick={openCreateModal}>
-          Tambah Soal Baru
+          + Buat Soal Sekarang
         </Button>
       </div>
     {:else}
@@ -343,14 +547,42 @@
             <div class="q-header">
               <div class="q-meta">
                 <span class="q-number">#{(currentPage - 1) * pageSize + index + 1} (ID: {q.id})</span>
+
+                {#if q.jenis_tes}
+                  <Badge variant="info" size="sm">
+                    {q.jenis_tes === "MANAJERIAL_L1" ? "Manajerial L1" : q.jenis_tes === "MANAJERIAL_L2" ? "Manajerial L2" : q.jenis_tes === "POTENSI" ? "Potensi" : "Teknis"}
+                  </Badge>
+                {/if}
+
+                {#if q.tipe_soal}
+                  <Badge variant="default" size="sm">
+                    {q.tipe_soal === "SJT" ? "SJT" : q.tipe_soal === "MULTIPLE_CHOICE" ? "Pilihan Ganda" : q.tipe_soal === "FORCED_CHOICE" ? "Forced Choice" : "Likert"}
+                  </Badge>
+                {/if}
+
                 {#if q.competency}
                   <Badge variant="gold" size="sm">
                     {q.competency.kode} · {q.competency.nama}
                   </Badge>
                 {/if}
-                <Badge variant="default" size="sm">
-                  Level {q.target_level}
-                </Badge>
+
+                {#if q.kategori_potensi}
+                  <Badge variant="warning" size="sm">
+                    Kategori: {q.kategori_potensi}
+                  </Badge>
+                {/if}
+
+                {#if q.rumpun_teknis}
+                  <Badge variant="warning" size="sm">
+                    Rumpun: {q.rumpun_teknis}
+                  </Badge>
+                {/if}
+
+                {#if q.target_level}
+                  <Badge variant="default" size="sm">
+                    Level {q.target_level}
+                  </Badge>
+                {/if}
               </div>
 
               <div class="q-actions">
@@ -365,22 +597,53 @@
 
             <p class="q-kasus">{q.skenario_kasus || q.kasus}</p>
 
-            <div class="options-grid">
-              {#each q.options as opt}
-                {@const optBobot = opt.bobot_nilai ?? opt.bobot}
-                <div class="option-item" class:opt-best={optBobot === 4}>
-                  <div class="opt-left">
-                    <span class="opt-label">{opt.label}</span>
-                    <span class="opt-text">{opt.teks_opsi}</span>
+            <!-- Render Opsi Jawaban Sesuai Tipe Soal -->
+            {#if q.tipe_soal === "FORCED_CHOICE"}
+              <div class="forced-choice-grid">
+                {#each q.options as opt}
+                  <div class="fc-card">
+                    <span class="fc-label">Pernyataan {opt.label}</span>
+                    <p class="fc-text">{opt.teks_opsi}</p>
                   </div>
-                  <div class="opt-right">
-                    <span class="bobot-badge" class:bobot-4={optBobot === 4}>
-                      Bobot: {optBobot}
-                    </span>
+                {/each}
+              </div>
+            {:else if q.tipe_soal === "MULTIPLE_CHOICE"}
+              <div class="options-grid">
+                {#each q.options as opt}
+                  <div class="option-item" class:opt-correct={opt.is_correct}>
+                    <div class="opt-left">
+                      <span class="opt-label" class:label-correct={opt.is_correct}>{opt.label}</span>
+                      <span class="opt-text">{opt.teks_opsi}</span>
+                    </div>
+                    <div class="opt-right">
+                      {#if opt.is_correct}
+                        <span class="correct-badge">✓ Kunci Benar (1 Poin)</span>
+                      {:else}
+                        <span class="bobot-badge">0 Poin</span>
+                      {/if}
+                    </div>
                   </div>
-                </div>
-              {/each}
-            </div>
+                {/each}
+              </div>
+            {:else}
+              <!-- SJT atau LIKERT -->
+              <div class="options-grid">
+                {#each q.options as opt}
+                  {@const optBobot = opt.bobot_nilai ?? opt.bobot}
+                  <div class="option-item" class:opt-best={optBobot === 4 || optBobot === 5}>
+                    <div class="opt-left">
+                      <span class="opt-label">{opt.label}</span>
+                      <span class="opt-text">{opt.teks_opsi}</span>
+                    </div>
+                    <div class="opt-right">
+                      <span class="bobot-badge" class:bobot-4={optBobot === 4 || optBobot === 5}>
+                        Bobot: {optBobot}
+                      </span>
+                    </div>
+                  </div>
+                {/each}
+              </div>
+            {/if}
           </div>
         {/each}
       </div>
@@ -448,93 +711,155 @@
   </Card>
 </div>
 
-<!-- Modal Tambah Butir Soal SJT -->
+<!-- Modal Tambah Butir Soal Baru -->
 <Modal
   bind:isOpen={isCreateModalOpen}
-  title="Tambah Butir Soal Situational Judgment Test (SJT)"
+  title={`Tambah Butir Soal: ${activeTab === "MANAJERIAL" ? "Manajerial & Sosio Kultural" : activeTab === "POTENSI" ? "Tes Potensi" : "Kompetensi Teknis"}`}
   size="lg"
 >
   <form onsubmit={(e) => { e.preventDefault(); handleCreateQuestion(); }} class="modal-form">
-    <div class="form-row">
+    {#if activeTab === "MANAJERIAL"}
+      <div class="form-row">
+        <div class="form-group">
+          <label for="modal-create-jenis" class="input-label">Tingkat Level Modul:</label>
+          <select id="modal-create-jenis" bind:value={createJenisTes} class="select-input full-width">
+            <option value="MANAJERIAL_L1">Level 1 (Pelaksana / Pengawas)</option>
+            <option value="MANAJERIAL_L2">Level 2 (Administrator / JF Ahli Madya)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="modal-create-target" class="input-label">Target Level (1-5):</label>
+          <select id="modal-create-target" bind:value={createTargetLevel} class="select-input full-width">
+            <option value={1}>Level 1</option>
+            <option value={2}>Level 2</option>
+            <option value={3}>Level 3</option>
+            <option value={4}>Level 4</option>
+            <option value={5}>Level 5</option>
+          </select>
+        </div>
+      </div>
+
       <div class="form-group">
-        <label for="modal-comp" class="input-label">Dimensi Kompetensi PermenPANRB:</label>
-        <select id="modal-comp" bind:value={newCompetencyId} class="select-input full-width">
+        <label for="modal-create-comp" class="input-label">Dimensi Kompetensi PermenPANRB 38/2017:</label>
+        <select id="modal-create-comp" bind:value={createCompetencyId} class="select-input full-width">
           {#each competencies as c}
             <option value={c.id}>[{c.kategori}] {c.kode} - {c.nama}</option>
           {/each}
         </select>
       </div>
+    {:else if activeTab === "POTENSI"}
+      <div class="form-row">
+        <div class="form-group">
+          <label for="modal-potensi-tipe" class="input-label">Tipe / Format Soal Potensi:</label>
+          <select
+            id="modal-potensi-tipe"
+            bind:value={createTipeSoal}
+            onchange={() => setupOptionsForType(createTipeSoal)}
+            class="select-input full-width"
+          >
+            <option value="MULTIPLE_CHOICE">Pilihan Ganda (1 Kunci Jawaban Benar)</option>
+            <option value="FORCED_CHOICE">Forced Choice (Pilihan A vs B Kepribadian)</option>
+            <option value="LIKERT">Skala Likert (Tingkat Persetujuan)</option>
+          </select>
+        </div>
 
-      <div class="form-group">
-        <label for="modal-lvl" class="input-label">Target Level:</label>
-        <select id="modal-lvl" bind:value={newTargetLevel} class="select-input full-width">
-          <option value={1}>Level 1</option>
-          <option value={2}>Level 2</option>
-          <option value={3}>Level 3</option>
-          <option value={4}>Level 4</option>
-          <option value={5}>Level 5</option>
-        </select>
+        <div class="form-group">
+          <label for="modal-potensi-kat" class="input-label">Sub-Kategori Potensi:</label>
+          <input
+            id="modal-potensi-kat"
+            type="text"
+            placeholder="Contoh: Logika, Verbal, Gaya Kerja..."
+            bind:value={createKategoriPotensi}
+            class="builder-input"
+            required
+          />
+        </div>
       </div>
-    </div>
+    {:else if activeTab === "TEKNIS"}
+      <div class="form-group">
+        <label for="modal-teknis-rumpun" class="input-label">Rumpun Jabatan / Keahlian Teknis:</label>
+        <input
+          id="modal-teknis-rumpun"
+          type="text"
+          placeholder="Contoh: Teknologi Informasi, Keuangan Daerah, Pengadaan Barang/Jasa..."
+          bind:value={createRumpunTeknis}
+          class="builder-input"
+          required
+        />
+      </div>
+    {/if}
 
     <div class="form-group">
-      <label for="modal-kasus" class="input-label">Skenario Studi Kasus Pemerintahan (SJT):</label>
+      <label for="modal-create-kasus" class="input-label">Pertanyaan / Skenario Soal:</label>
       <textarea
-        id="modal-kasus"
+        id="modal-create-kasus"
         rows="4"
-        placeholder="Deskripsikan situasi dilema atau tantangan birokrasi nyata..."
-        bind:value={newKasus}
+        placeholder="Tuliskan teks instruksi, skenario kasus, atau pertanyaan secara lengkap..."
+        bind:value={createKasus}
         class="textarea-input"
         required
       ></textarea>
     </div>
 
+    <!-- Opsi Builder Dinamis -->
     <div class="options-builder">
-      <span class="builder-title">4 Pilihan Respon Tindakan &amp; Bobot Skor (1-4):</span>
-
-      <div class="option-builder-row">
-        <span class="builder-label">Opsi A</span>
-        <input type="text" placeholder="Teks respon tindakan A..." bind:value={optionA.teks} class="builder-input" required />
-        <select bind:value={optionA.bobot} class="builder-bobot">
-          <option value={4}>Bobot 4 (Efektif)</option>
-          <option value={3}>Bobot 3</option>
-          <option value={2}>Bobot 2</option>
-          <option value={1}>Bobot 1 (Kurang)</option>
-        </select>
+      <div class="builder-header">
+        <span class="builder-title">
+          {#if createTipeSoal === "SJT"}
+            Pilihan Respon &amp; Bobot Nilai (Wajib Unik 1, 2, 3, dan 4):
+          {:else if createTipeSoal === "MULTIPLE_CHOICE"}
+            Pilihan Respon (Pilih Radio Button untuk Menentukan Kunci Jawaban Benar):
+          {:else if createTipeSoal === "FORCED_CHOICE"}
+            Dua Opsi Pilihan (A vs B):
+          {:else}
+            Skala Likert Berbobot:
+          {/if}
+        </span>
       </div>
 
-      <div class="option-builder-row">
-        <span class="builder-label">Opsi B</span>
-        <input type="text" placeholder="Teks respon tindakan B..." bind:value={optionB.teks} class="builder-input" required />
-        <select bind:value={optionB.bobot} class="builder-bobot">
-          <option value={4}>Bobot 4</option>
-          <option value={3}>Bobot 3</option>
-          <option value={2}>Bobot 2</option>
-          <option value={1}>Bobot 1</option>
-        </select>
-      </div>
+      {#each createOptions as opt, idx}
+        <div class="option-builder-row">
+          {#if createTipeSoal === "MULTIPLE_CHOICE"}
+            <input
+              type="radio"
+              name="create-correct-opt"
+              value={opt.label}
+              checked={createCorrectOption === opt.label}
+              onchange={() => (createCorrectOption = opt.label)}
+              title="Tandai sebagai kunci jawaban benar"
+              class="correct-radio"
+            />
+          {/if}
 
-      <div class="option-builder-row">
-        <span class="builder-label">Opsi C</span>
-        <input type="text" placeholder="Teks respon tindakan C..." bind:value={optionC.teks} class="builder-input" required />
-        <select bind:value={optionC.bobot} class="builder-bobot">
-          <option value={4}>Bobot 4</option>
-          <option value={3}>Bobot 3</option>
-          <option value={2}>Bobot 2</option>
-          <option value={1}>Bobot 1</option>
-        </select>
-      </div>
+          <span class="builder-label">Opsi {opt.label}</span>
+          <input
+            type="text"
+            placeholder={`Teks pilihan respons ${opt.label}...`}
+            bind:value={opt.teks}
+            class="builder-input"
+            required
+          />
 
-      <div class="option-builder-row">
-        <span class="builder-label">Opsi D</span>
-        <input type="text" placeholder="Teks respon tindakan D..." bind:value={optionD.teks} class="builder-input" required />
-        <select bind:value={optionD.bobot} class="builder-bobot">
-          <option value={4}>Bobot 4</option>
-          <option value={3}>Bobot 3</option>
-          <option value={2}>Bobot 2</option>
-          <option value={1}>Bobot 1</option>
-        </select>
-      </div>
+          {#if createTipeSoal === "SJT"}
+            <select bind:value={opt.bobot} class="builder-bobot">
+              <option value={4}>Bobot 4 (Paling Efektif)</option>
+              <option value={3}>Bobot 3</option>
+              <option value={2}>Bobot 2</option>
+              <option value={1}>Bobot 1 (Kurang Efektif)</option>
+            </select>
+          {:else if createTipeSoal === "LIKERT"}
+            <input
+              type="number"
+              min="1"
+              max="10"
+              bind:value={opt.bobot}
+              class="builder-bobot-num"
+              title="Nilai poin skala"
+            />
+          {/if}
+        </div>
+      {/each}
     </div>
   </form>
 
@@ -548,93 +873,125 @@
   {/snippet}
 </Modal>
 
-<!-- Modal Ubah Butir Soal SJT -->
+<!-- Modal Edit Butir Soal -->
 <Modal
   bind:isOpen={isEditModalOpen}
-  title={`Ubah Butir Soal SJT #${editingQuestion?.id || ""}`}
+  title={`Ubah Butir Soal #${editingQuestion?.id || ""}`}
   size="lg"
 >
   <form onsubmit={(e) => { e.preventDefault(); handleUpdateQuestion(); }} class="modal-form">
-    <div class="form-row">
+    {#if editJenisTes === "MANAJERIAL_L1" || editJenisTes === "MANAJERIAL_L2"}
+      <div class="form-row">
+        <div class="form-group">
+          <label for="edit-modal-jenis" class="input-label">Tingkat Level Modul:</label>
+          <select id="edit-modal-jenis" bind:value={editJenisTes} class="select-input full-width">
+            <option value="MANAJERIAL_L1">Level 1 (Pelaksana / Pengawas)</option>
+            <option value="MANAJERIAL_L2">Level 2 (Administrator / JF Ahli Madya)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="edit-modal-target" class="input-label">Target Level (1-5):</label>
+          <select id="edit-modal-target" bind:value={editTargetLevel} class="select-input full-width">
+            <option value={1}>Level 1</option>
+            <option value={2}>Level 2</option>
+            <option value={3}>Level 3</option>
+            <option value={4}>Level 4</option>
+            <option value={5}>Level 5</option>
+          </select>
+        </div>
+      </div>
+
       <div class="form-group">
-        <label for="edit-modal-comp" class="input-label">Dimensi Kompetensi PermenPANRB:</label>
+        <label for="edit-modal-comp" class="input-label">Dimensi Kompetensi PermenPANRB 38/2017:</label>
         <select id="edit-modal-comp" bind:value={editCompetencyId} class="select-input full-width">
           {#each competencies as c}
             <option value={c.id}>[{c.kategori}] {c.kode} - {c.nama}</option>
           {/each}
         </select>
       </div>
-
+    {:else if editJenisTes === "POTENSI"}
       <div class="form-group">
-        <label for="edit-modal-lvl" class="input-label">Target Level:</label>
-        <select id="edit-modal-lvl" bind:value={editTargetLevel} class="select-input full-width">
-          <option value={1}>Level 1</option>
-          <option value={2}>Level 2</option>
-          <option value={3}>Level 3</option>
-          <option value={4}>Level 4</option>
-          <option value={5}>Level 5</option>
-        </select>
+        <label for="edit-modal-potensi-kat" class="input-label">Sub-Kategori Potensi:</label>
+        <input
+          id="edit-modal-potensi-kat"
+          type="text"
+          placeholder="Logika, Verbal, dll."
+          bind:value={editKategoriPotensi}
+          class="builder-input"
+          required
+        />
       </div>
-    </div>
+    {:else if editJenisTes === "TEKNIS"}
+      <div class="form-group">
+        <label for="edit-modal-teknis-rumpun" class="input-label">Rumpun Jabatan / Keahlian Teknis:</label>
+        <input
+          id="edit-modal-teknis-rumpun"
+          type="text"
+          bind:value={editRumpunTeknis}
+          class="builder-input"
+          required
+        />
+      </div>
+    {/if}
 
     <div class="form-group">
-      <label for="edit-modal-kasus" class="input-label">Skenario Studi Kasus Pemerintahan (SJT):</label>
+      <label for="edit-modal-kasus" class="input-label">Pertanyaan / Skenario Soal:</label>
       <textarea
         id="edit-modal-kasus"
         rows="4"
-        placeholder="Deskripsikan situasi dilema atau tantangan birokrasi nyata..."
         bind:value={editKasus}
         class="textarea-input"
         required
       ></textarea>
     </div>
 
+    <!-- Edit Opsi Builder -->
     <div class="options-builder">
-      <span class="builder-title">4 Pilihan Respon Tindakan &amp; Bobot Skor (1-4):</span>
-
-      <div class="option-builder-row">
-        <span class="builder-label">Opsi A</span>
-        <input type="text" placeholder="Teks respon tindakan A..." bind:value={editOptionA.teks} class="builder-input" required />
-        <select bind:value={editOptionA.bobot} class="builder-bobot">
-          <option value={4}>Bobot 4 (Efektif)</option>
-          <option value={3}>Bobot 3</option>
-          <option value={2}>Bobot 2</option>
-          <option value={1}>Bobot 1 (Kurang)</option>
-        </select>
+      <div class="builder-header">
+        <span class="builder-title">Pilihan Respon &amp; Bobot:</span>
       </div>
 
-      <div class="option-builder-row">
-        <span class="builder-label">Opsi B</span>
-        <input type="text" placeholder="Teks respon tindakan B..." bind:value={editOptionB.teks} class="builder-input" required />
-        <select bind:value={editOptionB.bobot} class="builder-bobot">
-          <option value={4}>Bobot 4 (Efektif)</option>
-          <option value={3}>Bobot 3</option>
-          <option value={2}>Bobot 2</option>
-          <option value={1}>Bobot 1 (Kurang)</option>
-        </select>
-      </div>
+      {#each editOptions as opt}
+        <div class="option-builder-row">
+          {#if editTipeSoal === "MULTIPLE_CHOICE"}
+            <input
+              type="radio"
+              name="edit-correct-opt"
+              value={opt.label}
+              checked={editCorrectOption === opt.label}
+              onchange={() => (editCorrectOption = opt.label)}
+              title="Tandai sebagai kunci jawaban benar"
+              class="correct-radio"
+            />
+          {/if}
 
-      <div class="option-builder-row">
-        <span class="builder-label">Opsi C</span>
-        <input type="text" placeholder="Teks respon tindakan C..." bind:value={editOptionC.teks} class="builder-input" required />
-        <select bind:value={editOptionC.bobot} class="builder-bobot">
-          <option value={4}>Bobot 4 (Efektif)</option>
-          <option value={3}>Bobot 3</option>
-          <option value={2}>Bobot 2</option>
-          <option value={1}>Bobot 1 (Kurang)</option>
-        </select>
-      </div>
+          <span class="builder-label">Opsi {opt.label}</span>
+          <input
+            type="text"
+            bind:value={opt.teks}
+            class="builder-input"
+            required
+          />
 
-      <div class="option-builder-row">
-        <span class="builder-label">Opsi D</span>
-        <input type="text" placeholder="Teks respon tindakan D..." bind:value={editOptionD.teks} class="builder-input" required />
-        <select bind:value={editOptionD.bobot} class="builder-bobot">
-          <option value={4}>Bobot 4 (Efektif)</option>
-          <option value={3}>Bobot 3</option>
-          <option value={2}>Bobot 2</option>
-          <option value={1}>Bobot 1 (Kurang)</option>
-        </select>
-      </div>
+          {#if editTipeSoal === "SJT"}
+            <select bind:value={opt.bobot} class="builder-bobot">
+              <option value={4}>Bobot 4</option>
+              <option value={3}>Bobot 3</option>
+              <option value={2}>Bobot 2</option>
+              <option value={1}>Bobot 1</option>
+            </select>
+          {:else if editTipeSoal === "LIKERT"}
+            <input
+              type="number"
+              min="1"
+              max="10"
+              bind:value={opt.bobot}
+              class="builder-bobot-num"
+            />
+          {/if}
+        </div>
+      {/each}
     </div>
   </form>
 
@@ -649,12 +1006,6 @@
 </Modal>
 
 <style>
-  .q-actions {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
   .questions-page {
     display: flex;
     flex-direction: column;
@@ -675,6 +1026,47 @@
     margin-top: 2px;
   }
 
+  /* Nav Tabs */
+  .tabs-nav {
+    display: flex;
+    gap: var(--space-2);
+    border-bottom: 2px solid var(--color-border-default);
+    margin-bottom: var(--space-4);
+    padding-bottom: 2px;
+  }
+
+  .tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-text-muted);
+    background: transparent;
+    border: none;
+    border-bottom: 3px solid transparent;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+  }
+
+  .tab-btn:hover {
+    color: var(--color-brand-primary);
+    background-color: var(--color-bg-subtle);
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  }
+
+  .tab-btn.active {
+    color: var(--color-brand-primary);
+    border-bottom-color: var(--color-brand-accent);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .tab-icon {
+    font-size: 16px;
+  }
+
+  /* Filter Bar */
   .filter-bar {
     display: flex;
     align-items: flex-end;
@@ -716,6 +1108,7 @@
     width: 100%;
   }
 
+  /* Question Cards */
   .questions-stack {
     display: flex;
     flex-direction: column;
@@ -743,6 +1136,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
+    flex-wrap: wrap;
   }
 
   .q-meta {
@@ -758,6 +1152,12 @@
     color: var(--color-brand-primary);
   }
 
+  .q-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
   .q-kasus {
     font-size: var(--font-size-sm);
     color: var(--color-text-main);
@@ -767,6 +1167,7 @@
     border-radius: var(--radius-sm);
   }
 
+  /* Options Layouts */
   .options-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -790,6 +1191,11 @@
     background-color: #f7fee7;
   }
 
+  .option-item.opt-correct {
+    border-color: #16a34a;
+    background-color: #f0fdf4;
+  }
+
   .opt-left {
     display: flex;
     align-items: center;
@@ -799,8 +1205,8 @@
   .opt-label {
     font-weight: var(--font-weight-bold);
     color: var(--color-brand-primary);
-    width: 18px;
-    height: 18px;
+    width: 20px;
+    height: 20px;
     border-radius: 50%;
     background-color: var(--color-bg-subtle);
     display: flex;
@@ -810,8 +1216,13 @@
     flex-shrink: 0;
   }
 
+  .label-correct {
+    background-color: #16a34a;
+    color: #ffffff;
+  }
+
   .opt-text {
-    color: var(--color-text-muted);
+    color: var(--color-text-main);
   }
 
   .bobot-badge {
@@ -829,6 +1240,45 @@
     color: #ffffff;
   }
 
+  .correct-badge {
+    font-size: 10px;
+    font-weight: var(--font-weight-bold);
+    padding: 2px 6px;
+    border-radius: var(--radius-sm);
+    background-color: #16a34a;
+    color: #ffffff;
+    white-space: nowrap;
+  }
+
+  /* Forced Choice Grid */
+  .forced-choice-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-3);
+  }
+
+  .fc-card {
+    padding: var(--space-3);
+    border: 1px solid var(--color-brand-accent-light);
+    border-radius: var(--radius-md);
+    background-color: #fdfbf7;
+  }
+
+  .fc-label {
+    display: block;
+    font-size: 11px;
+    font-weight: var(--font-weight-bold);
+    color: var(--color-brand-primary);
+    margin-bottom: 4px;
+  }
+
+  .fc-text {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-main);
+    line-height: 1.5;
+  }
+
+  /* Form & Modal */
   .modal-form {
     display: flex;
     flex-direction: column;
@@ -874,6 +1324,10 @@
     margin-top: var(--space-2);
   }
 
+  .builder-header {
+    margin-bottom: 4px;
+  }
+
   .builder-title {
     font-size: var(--font-size-xs);
     font-weight: var(--font-weight-bold);
@@ -884,6 +1338,13 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
+  }
+
+  .correct-radio {
+    width: 18px;
+    height: 18px;
+    cursor: pointer;
+    accent-color: #16a34a;
   }
 
   .builder-label {
@@ -908,6 +1369,16 @@
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-md);
     background-color: var(--color-bg-surface);
+  }
+
+  .builder-bobot-num {
+    width: 60px;
+    height: 38px;
+    padding: 0 var(--space-2);
+    font-size: var(--font-size-xs);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    text-align: center;
   }
 
   .loading-state, .empty-state {
@@ -1019,7 +1490,7 @@
   }
 
   @media (max-width: 768px) {
-    .options-grid {
+    .options-grid, .forced-choice-grid {
       grid-template-columns: 1fr;
     }
 

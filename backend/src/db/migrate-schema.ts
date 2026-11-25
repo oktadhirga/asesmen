@@ -167,7 +167,37 @@ async function runMigration() {
       console.log("Menambahkan kolom tipe_soal ke questions...");
       await conn.query(`
         ALTER TABLE questions
-        ADD COLUMN tipe_soal ENUM('SJT', 'MULTIPLE_CHOICE', 'LIKERT') NOT NULL DEFAULT 'SJT'
+        ADD COLUMN tipe_soal ENUM('SJT', 'MULTIPLE_CHOICE', 'LIKERT', 'FORCED_CHOICE') NOT NULL DEFAULT 'SJT'
+      `);
+    } else {
+      console.log("Memperbarui enum tipe_soal ke questions...");
+      await conn.query(`
+        ALTER TABLE questions
+        MODIFY COLUMN tipe_soal ENUM('SJT', 'MULTIPLE_CHOICE', 'LIKERT', 'FORCED_CHOICE') NOT NULL DEFAULT 'SJT'
+      `);
+    }
+
+    if (!qColNames.includes("jenis_tes")) {
+      console.log("Menambahkan kolom jenis_tes ke questions...");
+      await conn.query(`
+        ALTER TABLE questions
+        ADD COLUMN jenis_tes ENUM('MANAJERIAL_L1', 'MANAJERIAL_L2', 'POTENSI', 'TEKNIS') NOT NULL DEFAULT 'MANAJERIAL_L1'
+      `);
+    }
+
+    if (!qColNames.includes("kategori_potensi")) {
+      console.log("Menambahkan kolom kategori_potensi ke questions...");
+      await conn.query(`
+        ALTER TABLE questions
+        ADD COLUMN kategori_potensi varchar(100) NULL
+      `);
+    }
+
+    if (!qColNames.includes("rumpun_teknis")) {
+      console.log("Menambahkan kolom rumpun_teknis ke questions...");
+      await conn.query(`
+        ALTER TABLE questions
+        ADD COLUMN rumpun_teknis varchar(255) NULL
       `);
     }
 

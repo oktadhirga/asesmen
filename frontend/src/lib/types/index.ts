@@ -145,18 +145,33 @@ export interface Competency {
   bobot_standar: string;
 }
 
+export type TipeSoal = "SJT" | "MULTIPLE_CHOICE" | "LIKERT" | "FORCED_CHOICE";
+
+export const TIPE_SOAL_LABELS: Record<TipeSoal, string> = {
+  SJT: "Situational Judgment Test (SJT)",
+  MULTIPLE_CHOICE: "Pilihan Ganda (1 Kunci Benar)",
+  FORCED_CHOICE: "Forced Choice (Pilihan A vs B)",
+  LIKERT: "Skala Likert Bertingkat",
+};
+
 export interface QuestionOption {
-  id: number;
-  question_id: number;
-  label: "A" | "B" | "C" | "D" | string;
+  id?: number;
+  question_id?: number;
+  label: "A" | "B" | "C" | "D" | "E" | string;
   teks_opsi: string;
   bobot_nilai?: number; // Sesuai kolom database MySQL & response API
   bobot?: number; // Alias kompatibilitas
+  is_correct?: boolean;
 }
 
 export interface Question {
   id: number;
-  competency_id: number;
+  test_module_id?: number | null;
+  competency_id?: number | null;
+  jenis_tes?: JenisTes;
+  tipe_soal?: TipeSoal;
+  kategori_potensi?: string | null;
+  rumpun_teknis?: string | null;
   kode_soal?: string | null;
   skenario_kasus: string;
   kasus?: string; // Alias kompatibilitas
