@@ -286,16 +286,30 @@ export class QuestionsService {
     const tipeSoal = data.tipe_soal || "SJT";
     this.validateOptions(data.options, tipeSoal);
 
+    let jenisTes = data.jenis_tes || "MANAJERIAL_L1";
+    let targetLevel = data.target_level || 1;
+
+    // Sinkronisasi 1:1 Level Kompetensi Manajerial & Soskul
+    if (jenisTes === "MANAJERIAL_L1") {
+      targetLevel = 1;
+    } else if (jenisTes === "MANAJERIAL_L2") {
+      targetLevel = 2;
+    } else if (targetLevel === 2 && !data.jenis_tes) {
+      jenisTes = "MANAJERIAL_L2";
+    } else if (targetLevel === 1 && !data.jenis_tes) {
+      jenisTes = "MANAJERIAL_L1";
+    }
+
     const [insertResult] = await db.insert(questions).values({
       test_module_id: data.test_module_id || null,
       competency_id: data.competency_id || null,
-      jenis_tes: data.jenis_tes || "MANAJERIAL_L1",
+      jenis_tes: jenisTes,
       tipe_soal: tipeSoal,
       kategori_potensi: data.kategori_potensi || null,
       rumpun_teknis: data.rumpun_teknis || null,
       kode_soal: data.kode_soal || null,
       skenario_kasus: data.skenario_kasus.trim(),
-      target_level: data.target_level || 1,
+      target_level: targetLevel,
     });
 
     const questionId = Number(insertResult.insertId);
@@ -341,6 +355,17 @@ export class QuestionsService {
       updatePayload.skenario_kasus = data.skenario_kasus.trim();
     if (data.target_level !== undefined)
       updatePayload.target_level = data.target_level;
+
+    // Sinkronisasi 1:1 Level Kompetensi Manajerial & Soskul
+    if (updatePayload.jenis_tes === "MANAJERIAL_L1") {
+      updatePayload.target_level = 1;
+    } else if (updatePayload.jenis_tes === "MANAJERIAL_L2") {
+      updatePayload.target_level = 2;
+    } else if (updatePayload.target_level === 1 && (!updatePayload.jenis_tes || updatePayload.jenis_tes.startsWith("MANAJERIAL"))) {
+      updatePayload.jenis_tes = "MANAJERIAL_L1";
+    } else if (updatePayload.target_level === 2 && (!updatePayload.jenis_tes || updatePayload.jenis_tes.startsWith("MANAJERIAL"))) {
+      updatePayload.jenis_tes = "MANAJERIAL_L2";
+    }
 
     if (Object.keys(updatePayload).length > 0) {
       await db.update(questions).set(updatePayload).where(eq(questions.id, id));
