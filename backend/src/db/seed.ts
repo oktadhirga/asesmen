@@ -8,6 +8,7 @@ import {
   standarKompetensiJabatan,
   competencyLevels,
   competencyIndicators,
+  testModules,
 } from "./schema";
 import { eq, and } from "drizzle-orm";
 import bcrypt from "bcryptjs";
@@ -1431,6 +1432,84 @@ export async function seedDatabase() {
           })
           .where(eq(questionOptions.id, matchOpt.id));
       }
+    }
+  }
+
+  // 3b. Seed Default Test Modules
+  console.log("  → Mengisi Paket Modul Tes Default...");
+  const defaultModules = [
+    {
+      kode: "MOD-MAN-L1",
+      nama: "Kompetensi Manajerial & Sosial Kultural Level 1",
+      jenis_tes: "MANAJERIAL" as const,
+      target_level: 1,
+      deskripsi: "SJT PermenPANRB No. 38 Tahun 2017 untuk Jenjang Pelaksana / Pengawas (Level 1)",
+      durasi_menit_default: 60,
+    },
+    {
+      kode: "MOD-MAN-L2",
+      nama: "Kompetensi Manajerial & Sosial Kultural Level 2",
+      jenis_tes: "MANAJERIAL" as const,
+      target_level: 2,
+      deskripsi: "SJT PermenPANRB No. 38 Tahun 2017 untuk Jenjang Pengawas / JF Ahli Pertama (Level 2)",
+      durasi_menit_default: 60,
+    },
+    {
+      kode: "MOD-MAN-L3",
+      nama: "Kompetensi Manajerial & Sosial Kultural Level 3",
+      jenis_tes: "MANAJERIAL" as const,
+      target_level: 3,
+      deskripsi: "SJT PermenPANRB No. 38 Tahun 2017 untuk Jenjang Administrator / JF Ahli Muda (Level 3)",
+      durasi_menit_default: 60,
+    },
+    {
+      kode: "MOD-MAN-L4",
+      nama: "Kompetensi Manajerial & Sosial Kultural Level 4",
+      jenis_tes: "MANAJERIAL" as const,
+      target_level: 4,
+      deskripsi: "SJT PermenPANRB No. 38 Tahun 2017 untuk Jenjang JPT Pratama / JF Ahli Madya (Level 4)",
+      durasi_menit_default: 60,
+    },
+    {
+      kode: "MOD-MAN-L5",
+      nama: "Kompetensi Manajerial & Sosial Kultural Level 5",
+      jenis_tes: "MANAJERIAL" as const,
+      target_level: 5,
+      deskripsi: "SJT PermenPANRB No. 38 Tahun 2017 untuk Jenjang JPT Madya/Utama / JF Ahli Utama (Level 5)",
+      durasi_menit_default: 60,
+    },
+    {
+      kode: "MOD-POT-01",
+      nama: "Tes Potensi ASN",
+      jenis_tes: "POTENSI" as const,
+      target_level: null,
+      deskripsi: "Pengujian Kapasitas Berpikir, Nalar, dan Gaya Kerja ASN (Stanine 1-9)",
+      durasi_menit_default: 30,
+    },
+    {
+      kode: "MOD-TEK-01",
+      nama: "Uji Kompetensi Teknis Jabatan",
+      jenis_tes: "TEKNIS" as const,
+      target_level: null,
+      deskripsi: "Pemahaman Teknis Jabatan dan Tugas Kedinasan (Kategori Predikat)",
+      durasi_menit_default: 45,
+    },
+  ];
+
+  for (const m of defaultModules) {
+    const existingMod = await db
+      .select({ id: testModules.id })
+      .from(testModules)
+      .where(eq(testModules.kode, m.kode))
+      .limit(1);
+
+    if (existingMod.length === 0) {
+      await db.insert(testModules).values(m);
+    } else {
+      await db
+        .update(testModules)
+        .set(m)
+        .where(eq(testModules.kode, m.kode));
     }
   }
 

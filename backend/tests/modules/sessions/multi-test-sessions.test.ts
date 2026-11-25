@@ -226,13 +226,13 @@ describe("TDD Fitur Tujuan Asesmen & Multi-Tes Modular (Tahap Red)", () => {
       expect(getJson.data.sub_tests.length).toBe(3);
     });
 
-    it("harus menolak nilai tujuan_asesmen yang tidak valid", async () => {
+    it("harus menolak tujuan_asesmen yang kosong / tidak valid formatnya", async () => {
       const payload = {
         kode_sesi: "SESI-INVALID-TUJUAN",
         judul: "Asesmen Invalid",
         waktu_mulai: new Date().toISOString(),
         waktu_selesai: new Date(Date.now() + 3600000).toISOString(),
-        tujuan_asesmen: "TUJUAN_ASAL_ASALAN",
+        tujuan_asesmen: "   ", // Blank / whitespace only
       };
 
       const res = await app.handle(

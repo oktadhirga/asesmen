@@ -95,13 +95,13 @@ async function runMigration() {
       console.log("Menambahkan kolom tujuan_asesmen ke assessment_sessions...");
       await conn.query(`
         ALTER TABLE assessment_sessions
-        ADD COLUMN tujuan_asesmen ENUM(
-          'PEMETAAN_DALAM_JABATAN',
-          'PROYEKSI_JABATAN_LEBIH_TINGGI',
-          'PENDALAMAN_SUKSESOR',
-          'KENAIKAN_KELAS_JABATAN',
-          'SELEKSI_MUTASI_ANTAR_INSTANSI'
-        ) NOT NULL DEFAULT 'PEMETAAN_DALAM_JABATAN'
+        ADD COLUMN tujuan_asesmen VARCHAR(255) NOT NULL DEFAULT 'PEMETAAN_DALAM_JABATAN'
+      `);
+    } else {
+      console.log("Mengubah tipe kolom tujuan_asesmen menjadi VARCHAR(255)...");
+      await conn.query(`
+        ALTER TABLE assessment_sessions
+        MODIFY COLUMN tujuan_asesmen VARCHAR(255) NOT NULL DEFAULT 'PEMETAAN_DALAM_JABATAN'
       `);
     }
 
@@ -111,11 +111,23 @@ async function runMigration() {
         id int AUTO_INCREMENT PRIMARY KEY,
         kode varchar(50) NOT NULL UNIQUE,
         nama varchar(255) NOT NULL,
-        jenis_tes ENUM('MANAJERIAL_L1', 'MANAJERIAL_L2', 'POTENSI', 'TEKNIS') NOT NULL,
+        jenis_tes ENUM('MANAJERIAL', 'POTENSI', 'TEKNIS', 'MANAJERIAL_L1', 'MANAJERIAL_L2') NOT NULL,
+        target_level int NULL,
         deskripsi text NULL,
         durasi_menit_default int NOT NULL DEFAULT 60,
         created_at timestamp DEFAULT CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    const [tmCols]: any = await conn.query("SHOW COLUMNS FROM test_modules");
+    const tmColNames = tmCols.map((c: any) => c.Field);
+    if (!tmColNames.includes("target_level")) {
+      console.log("Menambahkan kolom target_level ke test_modules...");
+      await conn.query("ALTER TABLE test_modules ADD COLUMN target_level int NULL");
+    }
+    await conn.query(`
+      ALTER TABLE test_modules
+      MODIFY COLUMN jenis_tes ENUM('MANAJERIAL', 'POTENSI', 'TEKNIS', 'MANAJERIAL_L1', 'MANAJERIAL_L2') NOT NULL
     `);
 
     console.log("Membuat tabel session_sub_tests...");
@@ -124,13 +136,17 @@ async function runMigration() {
         id int AUTO_INCREMENT PRIMARY KEY,
         session_id int NOT NULL,
         test_module_id int NULL,
-        jenis_tes ENUM('MANAJERIAL_L1', 'MANAJERIAL_L2', 'POTENSI', 'TEKNIS') NOT NULL,
+        jenis_tes ENUM('MANAJERIAL', 'POTENSI', 'TEKNIS', 'MANAJERIAL_L1', 'MANAJERIAL_L2') NOT NULL,
         urutan int NOT NULL DEFAULT 1,
         durasi_menit int NOT NULL DEFAULT 60,
         created_at timestamp DEFAULT CURRENT_TIMESTAMP,
         CONSTRAINT fk_sst_session FOREIGN KEY (session_id) REFERENCES assessment_sessions (id) ON DELETE CASCADE,
         CONSTRAINT fk_sst_module FOREIGN KEY (test_module_id) REFERENCES test_modules (id) ON DELETE SET NULL
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+    await conn.query(`
+      ALTER TABLE session_sub_tests
+      MODIFY COLUMN jenis_tes ENUM('MANAJERIAL', 'POTENSI', 'TEKNIS', 'MANAJERIAL_L1', 'MANAJERIAL_L2') NOT NULL
     `);
 
     console.log("Membuat tabel participant_sub_tests...");
@@ -181,7 +197,13 @@ async function runMigration() {
       console.log("Menambahkan kolom jenis_tes ke questions...");
       await conn.query(`
         ALTER TABLE questions
-        ADD COLUMN jenis_tes ENUM('MANAJERIAL_L1', 'MANAJERIAL_L2', 'POTENSI', 'TEKNIS') NOT NULL DEFAULT 'MANAJERIAL_L1'
+        ADD COLUMN jenis_tes ENUM('MANAJERIAL', 'POTENSI', 'TEKNIS', 'MANAJERIAL_L1', 'MANAJERIAL_L2') NOT NULL DEFAULT 'MANAJERIAL'
+      `);
+    } else {
+      console.log("Memperbarui enum jenis_tes di questions...");
+      await conn.query(`
+        ALTER TABLE questions
+        MODIFY COLUMN jenis_tes ENUM('MANAJERIAL', 'POTENSI', 'TEKNIS', 'MANAJERIAL_L1', 'MANAJERIAL_L2') NOT NULL DEFAULT 'MANAJERIAL'
       `);
     }
 

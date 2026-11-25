@@ -12,7 +12,7 @@ export interface QuestionOptionInput {
 export interface CreateQuestionData {
   test_module_id?: number | null;
   competency_id?: number | null;
-  jenis_tes?: "MANAJERIAL_L1" | "MANAJERIAL_L2" | "POTENSI" | "TEKNIS";
+  jenis_tes?: "MANAJERIAL" | "POTENSI" | "TEKNIS" | "MANAJERIAL_L1" | "MANAJERIAL_L2";
   tipe_soal?: "SJT" | "MULTIPLE_CHOICE" | "LIKERT" | "FORCED_CHOICE";
   kategori_potensi?: string | null;
   rumpun_teknis?: string | null;
@@ -25,7 +25,7 @@ export interface CreateQuestionData {
 export interface UpdateQuestionData {
   test_module_id?: number | null;
   competency_id?: number | null;
-  jenis_tes?: "MANAJERIAL_L1" | "MANAJERIAL_L2" | "POTENSI" | "TEKNIS";
+  jenis_tes?: "MANAJERIAL" | "POTENSI" | "TEKNIS" | "MANAJERIAL_L1" | "MANAJERIAL_L2";
   tipe_soal?: "SJT" | "MULTIPLE_CHOICE" | "LIKERT" | "FORCED_CHOICE";
   kategori_potensi?: string | null;
   rumpun_teknis?: string | null;
@@ -286,18 +286,14 @@ export class QuestionsService {
     const tipeSoal = data.tipe_soal || "SJT";
     this.validateOptions(data.options, tipeSoal);
 
-    let jenisTes = data.jenis_tes || "MANAJERIAL_L1";
+    let jenisTes = data.jenis_tes || "MANAJERIAL";
     let targetLevel = data.target_level || 1;
 
-    // Sinkronisasi 1:1 Level Kompetensi Manajerial & Soskul
+    // Sinkronisasi kompatibilitas jika MANAJERIAL_L1 atau MANAJERIAL_L2
     if (jenisTes === "MANAJERIAL_L1") {
       targetLevel = 1;
     } else if (jenisTes === "MANAJERIAL_L2") {
       targetLevel = 2;
-    } else if (targetLevel === 2 && !data.jenis_tes) {
-      jenisTes = "MANAJERIAL_L2";
-    } else if (targetLevel === 1 && !data.jenis_tes) {
-      jenisTes = "MANAJERIAL_L1";
     }
 
     const [insertResult] = await db.insert(questions).values({
@@ -356,15 +352,11 @@ export class QuestionsService {
     if (data.target_level !== undefined)
       updatePayload.target_level = data.target_level;
 
-    // Sinkronisasi 1:1 Level Kompetensi Manajerial & Soskul
+    // Sinkronisasi kompatibilitas jika MANAJERIAL_L1 atau MANAJERIAL_L2
     if (updatePayload.jenis_tes === "MANAJERIAL_L1") {
       updatePayload.target_level = 1;
     } else if (updatePayload.jenis_tes === "MANAJERIAL_L2") {
       updatePayload.target_level = 2;
-    } else if (updatePayload.target_level === 1 && (!updatePayload.jenis_tes || updatePayload.jenis_tes.startsWith("MANAJERIAL"))) {
-      updatePayload.jenis_tes = "MANAJERIAL_L1";
-    } else if (updatePayload.target_level === 2 && (!updatePayload.jenis_tes || updatePayload.jenis_tes.startsWith("MANAJERIAL"))) {
-      updatePayload.jenis_tes = "MANAJERIAL_L2";
     }
 
     if (Object.keys(updatePayload).length > 0) {

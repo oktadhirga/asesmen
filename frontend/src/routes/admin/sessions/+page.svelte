@@ -8,6 +8,7 @@
     type AssessmentSession,
     type TujuanAsesmen,
     type JenisTes,
+    type TestModule,
   } from "../../../lib/types";
   import {
     toWibDateTimeLocalInput,
@@ -21,9 +22,11 @@
     deskripsi: string;
     selected: boolean;
     durasi_menit: number;
+    test_module_id?: number | null;
   }
 
   let sessions = $state<AssessmentSession[]>([]);
+  let testModules = $state<TestModule[]>([]);
   let isLoading = $state(true);
   let isSubmitting = $state(false);
   let errorMessage = $state<string | null>(null);
@@ -38,37 +41,9 @@
   let newWaktuMulai = $state("");
   let newWaktuSelesai = $state("");
   let newTargetJenjang = $state<string>("1");
-  let newTujuanAsesmen = $state<TujuanAsesmen>("PEMETAAN_DALAM_JABATAN");
-  let newSubTests = $state<SubTestOption[]>([
-    {
-      jenis_tes: "MANAJERIAL_L1",
-      label: "Kompetensi Manajerial & Sosial Kultural Level 1",
-      deskripsi: "PermenPANRB 38/2017 (Level 1) — SJT 4 Opsi Berbobot",
-      selected: true,
-      durasi_menit: 60,
-    },
-    {
-      jenis_tes: "MANAJERIAL_L2",
-      label: "Kompetensi Manajerial & Sosial Kultural Level 2",
-      deskripsi: "PermenPANRB 38/2017 (Level 2) — SJT 4 Opsi Berbobot",
-      selected: false,
-      durasi_menit: 60,
-    },
-    {
-      jenis_tes: "POTENSI",
-      label: "Potensi",
-      deskripsi: "Uji Daya Nalar & Logika — Penormaan Stanine 1-9 (Rendah/Sedang/Tinggi)",
-      selected: false,
-      durasi_menit: 30,
-    },
-    {
-      jenis_tes: "TEKNIS",
-      label: "Kompetensi Teknis",
-      deskripsi: "Pemahaman Tugas Teknis — Kategori Predikat (Sangat Baik / Baik / Cukup)",
-      selected: false,
-      durasi_menit: 45,
-    },
-  ]);
+  let newTujuanSelect = $state<string>("PEMETAAN_DALAM_JABATAN");
+  let newTujuanCustom = $state<string>("");
+  let newSubTests = $state<SubTestOption[]>([]);
   let modalErrorMessage = $state<string | null>(null);
 
   // Modal Edit Sesi
@@ -80,7 +55,8 @@
   let editWaktuMulai = $state("");
   let editWaktuSelesai = $state("");
   let editTargetJenjang = $state<string>("1");
-  let editTujuanAsesmen = $state<TujuanAsesmen>("PEMETAAN_DALAM_JABATAN");
+  let editTujuanSelect = $state<string>("PEMETAAN_DALAM_JABATAN");
+  let editTujuanCustom = $state<string>("");
   let editModalErrorMessage = $state<string | null>(null);
   let isEditSubmitting = $state(false);
 
@@ -89,11 +65,17 @@
     errorMessage = null;
 
     try {
-      const res = await ApiClient.get<AssessmentSession[]>("/sessions", { limit: 50 });
+      const [res, modRes] = await Promise.all([
+        ApiClient.get<AssessmentSession[]>("/sessions", { limit: 50 }),
+        testModules.length === 0 ? ApiClient.get<TestModule[]>("/test-modules") : Promise.resolve(null),
+      ]);
       if (res.success && res.data) {
         sessions = res.data;
       } else {
         errorMessage = res.message || "Gagal memuat daftar sesi asesmen.";
+      }
+      if (modRes && modRes.success && modRes.data) {
+        testModules = modRes.data;
       }
     } catch (err: any) {
       errorMessage = err.message || "Terjadi kesalahan saat memuat sesi.";
@@ -108,35 +90,37 @@
     newJudul = "";
     newDeskripsi = "";
     newTargetJenjang = "1";
-    newTujuanAsesmen = "PEMETAAN_DALAM_JABATAN";
+    newTujuanSelect = "PEMETAAN_DALAM_JABATAN";
+    newTujuanCustom = "";
+
+    const defaultMan = testModules.find((m) => m.jenis_tes === "MANAJERIAL" && m.target_level === 1) || testModules.find((m) => m.jenis_tes === "MANAJERIAL");
+    const defaultPot = testModules.find((m) => m.jenis_tes === "POTENSI");
+    const defaultTek = testModules.find((m) => m.jenis_tes === "TEKNIS");
+
     newSubTests = [
       {
-        jenis_tes: "MANAJERIAL_L1",
-        label: "Kompetensi Manajerial & Sosial Kultural Level 1",
-        deskripsi: "PermenPANRB 38/2017 (Level 1) — SJT 4 Opsi Berbobot",
+        jenis_tes: "MANAJERIAL",
+        label: "Kompetensi Manajerial & Sosial Kultural",
+        deskripsi: "SJT PermenPANRB No. 38 Tahun 2017 (Level 1 s.d. 5)",
         selected: true,
         durasi_menit: 60,
-      },
-      {
-        jenis_tes: "MANAJERIAL_L2",
-        label: "Kompetensi Manajerial & Sosial Kultural Level 2",
-        deskripsi: "PermenPANRB 38/2017 (Level 2) — SJT 4 Opsi Berbobot",
-        selected: false,
-        durasi_menit: 60,
+        test_module_id: defaultMan?.id || null,
       },
       {
         jenis_tes: "POTENSI",
-        label: "Potensi",
-        deskripsi: "Uji Daya Nalar & Logika — Penormaan Stanine 1-9 (Rendah/Sedang/Tinggi)",
+        label: "Tes Potensi",
+        deskripsi: "Uji Daya Nalar & Logika — Penormaan Stanine 1-9",
         selected: false,
         durasi_menit: 30,
+        test_module_id: defaultPot?.id || null,
       },
       {
         jenis_tes: "TEKNIS",
         label: "Kompetensi Teknis",
-        deskripsi: "Pemahaman Tugas Teknis — Kategori Predikat (Sangat Baik / Baik / Cukup)",
+        deskripsi: "Pemahaman Tugas Teknis — Kategori Predikat",
         selected: false,
         durasi_menit: 45,
+        test_module_id: defaultTek?.id || null,
       },
     ];
     newDurasiMenit = 60;
@@ -169,10 +153,17 @@
       return;
     }
 
+    const finalTujuan = newTujuanSelect === "CUSTOM" ? newTujuanCustom.trim() : newTujuanSelect;
+    if (!finalTujuan) {
+      modalErrorMessage = "Tujuan asesmen wajib diisi.";
+      return;
+    }
+
     const selectedSubTests = newSubTests
       .filter((st) => st.selected)
       .map((st, idx) => ({
         jenis_tes: st.jenis_tes,
+        test_module_id: st.test_module_id ? Number(st.test_module_id) : undefined,
         durasi_menit: Number(st.durasi_menit) || 30,
         urutan: idx + 1,
       }));
@@ -193,7 +184,7 @@
         durasi_menit: calculatedDurasi,
         waktu_mulai: isoMulai,
         waktu_selesai: isoSelesai,
-        tujuan_asesmen: newTujuanAsesmen,
+        tujuan_asesmen: finalTujuan,
         sub_tests: selectedSubTests,
       };
 
@@ -225,7 +216,21 @@
     editJudul = session.judul;
     editDeskripsi = session.deskripsi || "";
     editDurasiMenit = session.durasi_menit || 90;
-    editTujuanAsesmen = session.tujuan_asesmen || "PEMETAAN_DALAM_JABATAN";
+
+    const standardGoals = [
+      "PEMETAAN_DALAM_JABATAN",
+      "PROYEKSI_JABATAN_LEBIH_TINGGI",
+      "PENDALAMAN_SUKSESOR",
+      "KENAIKAN_KELAS_JABATAN",
+      "SELEKSI_MUTASI_ANTAR_INSTANSI",
+    ];
+    if (standardGoals.includes(session.tujuan_asesmen || "")) {
+      editTujuanSelect = session.tujuan_asesmen || "PEMETAAN_DALAM_JABATAN";
+      editTujuanCustom = "";
+    } else {
+      editTujuanSelect = "CUSTOM";
+      editTujuanCustom = session.tujuan_asesmen || "";
+    }
 
     if (session.target_level) {
       editTargetJenjang = String(session.target_level);
@@ -298,7 +303,7 @@
 
       if (editingSession.status === "DRAFT") {
         payload.target_jenjang = editTargetJenjang;
-        payload.tujuan_asesmen = editTujuanAsesmen;
+        payload.tujuan_asesmen = editTujuanSelect === "CUSTOM" ? editTujuanCustom.trim() : editTujuanSelect;
       }
 
       const res = await ApiClient.put(`/sessions/${editingSession.id}`, payload);
@@ -571,7 +576,7 @@
       <select
         id="select-tujuan-asesmen"
         class="form-select font-medium"
-        bind:value={newTujuanAsesmen}
+        bind:value={newTujuanSelect}
         disabled={isSubmitting}
       >
         <option value="PEMETAAN_DALAM_JABATAN">1. Pemetaan dalam jabatan</option>
@@ -579,19 +584,31 @@
         <option value="PENDALAMAN_SUKSESOR">3. Pendalaman suksesor</option>
         <option value="KENAIKAN_KELAS_JABATAN">4. Kenaikan kelas jabatan</option>
         <option value="SELEKSI_MUTASI_ANTAR_INSTANSI">5. Seleksi mutasi antar instansi</option>
+        <option value="CUSTOM">✍️ Lainnya (Tulis Manual...)</option>
       </select>
     </div>
+
+    {#if newTujuanSelect === "CUSTOM"}
+      <Input
+        label="Tujuan Asesmen Manual / Khusus"
+        placeholder="Contoh: Evaluasi Penilaian Kinerja Khusus BKD 2026"
+        required
+        bind:value={newTujuanCustom}
+        disabled={isSubmitting}
+      />
+    {/if}
 
     <!-- Pilihan Sub-Tes Modular -->
     <div class="form-group sub-tests-config-section">
       <div class="section-title-row">
-        <span class="form-label" style="margin: 0;">📋 Jenis Tes &amp; Sub-Tes (Pilih Mandiri)</span>
+        <span class="form-label" style="margin: 0;">📋 Jenis Tes &amp; Sub-Tes (Pilih Paket Soal)</span>
         <span class="total-duration-badge">
           Total Durasi: <strong>{newSubTests.filter((s) => s.selected).reduce((a, b) => a + (Number(b.durasi_menit) || 0), 0)} Menit</strong>
         </span>
       </div>
       <div class="sub-tests-list">
         {#each newSubTests as st, idx}
+          {@const availableModules = testModules.filter((m) => m.jenis_tes === st.jenis_tes || (st.jenis_tes === 'MANAJERIAL' && (m.jenis_tes === 'MANAJERIAL' || m.jenis_tes === 'MANAJERIAL_L1' || m.jenis_tes === 'MANAJERIAL_L2')))}
           <div class="sub-test-item {st.selected ? 'selected' : ''}">
             <div class="sub-test-check">
               <input
@@ -606,18 +623,38 @@
               </label>
             </div>
             {#if st.selected}
-              <div class="sub-test-duration-input">
-                <label for={`subtest-duration-${idx}`} class="duration-mini-label">Durasi:</label>
-                <input
-                  type="number"
-                  id={`subtest-duration-${idx}`}
-                  min="5"
-                  max="180"
-                  class="duration-number-field"
-                  bind:value={st.durasi_menit}
-                  disabled={isSubmitting}
-                />
-                <span class="duration-unit">m</span>
+              <div class="sub-test-controls-row">
+                {#if availableModules.length > 0}
+                  <div class="sub-test-module-select">
+                    <label for={`subtest-mod-${idx}`} class="duration-mini-label">Paket Modul:</label>
+                    <select
+                      id={`subtest-mod-${idx}`}
+                      class="form-select select-mini"
+                      bind:value={st.test_module_id}
+                      disabled={isSubmitting}
+                    >
+                      {#each availableModules as mod}
+                        <option value={mod.id}>
+                          {mod.nama} {mod.target_level ? `(Level ${mod.target_level})` : ''}
+                        </option>
+                      {/each}
+                    </select>
+                  </div>
+                {/if}
+
+                <div class="sub-test-duration-input">
+                  <label for={`subtest-duration-${idx}`} class="duration-mini-label">Durasi:</label>
+                  <input
+                    type="number"
+                    id={`subtest-duration-${idx}`}
+                    min="5"
+                    max="180"
+                    class="duration-number-field"
+                    bind:value={st.durasi_menit}
+                    disabled={isSubmitting}
+                  />
+                  <span class="duration-unit">m</span>
+                </div>
               </div>
             {/if}
           </div>
@@ -737,8 +774,8 @@
         <label for="select-edit-tujuan-asesmen" class="form-label">🎯 Tujuan Asesmen</label>
         <select
           id="select-edit-tujuan-asesmen"
-          class="form-select"
-          bind:value={editTujuanAsesmen}
+          class="form-select font-medium"
+          bind:value={editTujuanSelect}
           disabled={isEditSubmitting || editingSession.status !== "DRAFT"}
         >
           <option value="PEMETAAN_DALAM_JABATAN">1. Pemetaan dalam jabatan</option>
@@ -746,8 +783,19 @@
           <option value="PENDALAMAN_SUKSESOR">3. Pendalaman suksesor</option>
           <option value="KENAIKAN_KELAS_JABATAN">4. Kenaikan kelas jabatan</option>
           <option value="SELEKSI_MUTASI_ANTAR_INSTANSI">5. Seleksi mutasi antar instansi</option>
+          <option value="CUSTOM">✍️ Lainnya (Tulis Manual...)</option>
         </select>
       </div>
+
+      {#if editTujuanSelect === "CUSTOM"}
+        <Input
+          label="Tujuan Asesmen Manual / Khusus"
+          placeholder="Tuliskan tujuan asesmen kustom..."
+          required
+          bind:value={editTujuanCustom}
+          disabled={isEditSubmitting || editingSession.status !== "DRAFT"}
+        />
+      {/if}
 
       <div class="form-row">
         <div class="form-group">
@@ -1127,6 +1175,27 @@
   .sub-test-desc {
     font-size: 11px;
     color: var(--color-text-muted);
+  }
+
+  .sub-test-controls-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    flex-wrap: wrap;
+  }
+
+  .sub-test-module-select {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .select-mini {
+    height: 30px;
+    padding: 2px 8px;
+    font-size: 11px;
+    border-radius: var(--radius-sm);
+    max-width: 260px;
   }
 
   .sub-test-duration-input {

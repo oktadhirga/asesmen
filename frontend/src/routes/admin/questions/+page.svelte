@@ -22,8 +22,8 @@
   let searchQuery = $state<string>("");
 
   // Filters for Tab Manajerial & Sosial Kultural
-  let selectedManajerialLevel = $state<string>(""); // "" (Semua), "1" (Level 1), "2" (Level 2)
   let selectedCompetencyId = $state<string>("");
+  let selectedTargetLevel = $state<string>("");
 
   // Filters for Tab Potensi
   let selectedPotensiTipeSoal = $state<string>(""); // "", "MULTIPLE_CHOICE", "FORCED_CHOICE", "LIKERT"
@@ -34,11 +34,10 @@
 
   // Create Modal state
   let isCreateModalOpen = $state(false);
-  let createManajerialLevel = $state<number>(1);
-  let createJenisTes = $state<JenisTes>("MANAJERIAL_L1");
+  let createJenisTes = $state<JenisTes>("MANAJERIAL");
   let createTipeSoal = $state<TipeSoal>("SJT");
   let createCompetencyId = $state<number>(1);
-  let createTargetLevel = $state<number>(1);
+  let createTargetLevel = $state<number>(3);
   let createKategoriPotensi = $state<string>("Logika");
   let createRumpunTeknis = $state<string>("");
   let createKasus = $state<string>("");
@@ -53,11 +52,10 @@
   // Edit Modal state
   let isEditModalOpen = $state(false);
   let editingQuestion = $state<Question | null>(null);
-  let editManajerialLevel = $state<number>(1);
-  let editJenisTes = $state<JenisTes>("MANAJERIAL_L1");
+  let editJenisTes = $state<JenisTes>("MANAJERIAL");
   let editTipeSoal = $state<TipeSoal>("SJT");
   let editCompetencyId = $state<number>(1);
-  let editTargetLevel = $state<number>(1);
+  let editTargetLevel = $state<number>(3);
   let editKategoriPotensi = $state<string>("");
   let editRumpunTeknis = $state<string>("");
   let editKasus = $state<string>("");
@@ -80,14 +78,9 @@
       }
 
       if (activeTab === "MANAJERIAL") {
-        if (selectedManajerialLevel === "1") {
-          params.jenis_tes = "MANAJERIAL_L1";
-          params.target_level = 1;
-        } else if (selectedManajerialLevel === "2") {
-          params.jenis_tes = "MANAJERIAL_L2";
-          params.target_level = 2;
-        }
+        params.jenis_tes = "MANAJERIAL";
         if (selectedCompetencyId) params.competency_id = selectedCompetencyId;
+        if (selectedTargetLevel) params.target_level = selectedTargetLevel;
       } else if (activeTab === "POTENSI") {
         params.jenis_tes = "POTENSI";
         if (selectedPotensiTipeSoal) params.tipe_soal = selectedPotensiTipeSoal;
@@ -178,9 +171,8 @@
   function openCreateModal() {
     createKasus = "";
     if (activeTab === "MANAJERIAL") {
-      createManajerialLevel = 1;
-      createJenisTes = "MANAJERIAL_L1";
-      createTargetLevel = 1;
+      createJenisTes = "MANAJERIAL";
+      createTargetLevel = 3;
       createTipeSoal = "SJT";
       if (competencies.length > 0) createCompetencyId = competencies[0]!.id;
       setupOptionsForType("SJT");
@@ -240,8 +232,8 @@
       };
 
       if (activeTab === "MANAJERIAL") {
-        payload.jenis_tes = createManajerialLevel === 2 ? "MANAJERIAL_L2" : "MANAJERIAL_L1";
-        payload.target_level = createManajerialLevel;
+        payload.jenis_tes = "MANAJERIAL";
+        payload.target_level = Number(createTargetLevel);
         payload.competency_id = Number(createCompetencyId);
       } else if (createJenisTes === "POTENSI") {
         payload.kategori_potensi = createKategoriPotensi.trim();
@@ -267,11 +259,10 @@
 
   function openEditModal(q: Question) {
     editingQuestion = q;
-    editManajerialLevel = q.target_level === 2 || q.jenis_tes === "MANAJERIAL_L2" ? 2 : 1;
-    editJenisTes = (q.jenis_tes || "MANAJERIAL_L1") as JenisTes;
+    editJenisTes = (q.jenis_tes || "MANAJERIAL") as JenisTes;
     editTipeSoal = (q.tipe_soal || "SJT") as TipeSoal;
     editCompetencyId = q.competency_id || 1;
-    editTargetLevel = editManajerialLevel;
+    editTargetLevel = q.target_level || 3;
     editKategoriPotensi = q.kategori_potensi || "";
     editRumpunTeknis = q.rumpun_teknis || "";
     editKasus = q.skenario_kasus || q.kasus || "";
@@ -334,8 +325,8 @@
       };
 
       if (activeTab === "MANAJERIAL") {
-        payload.jenis_tes = editManajerialLevel === 2 ? "MANAJERIAL_L2" : "MANAJERIAL_L1";
-        payload.target_level = editManajerialLevel;
+        payload.jenis_tes = "MANAJERIAL";
+        payload.target_level = Number(editTargetLevel);
         payload.competency_id = Number(editCompetencyId);
       } else if (editJenisTes === "POTENSI") {
         payload.kategori_potensi = editKategoriPotensi.trim();
@@ -455,21 +446,24 @@
     <div class="filter-bar">
       {#if activeTab === "MANAJERIAL"}
         <div class="filter-item">
-          <label for="manajerial-lvl-filter" class="filter-label">Tingkat Level:</label>
-          <select id="manajerial-lvl-filter" bind:value={selectedManajerialLevel} onchange={handleFilterChange} class="select-input">
-            <option value="">Semua Level (Level 1 &amp; Level 2)</option>
-            <option value="1">Level 1</option>
-            <option value="2">Level 2</option>
-          </select>
-        </div>
-
-        <div class="filter-item">
           <label for="comp-filter" class="filter-label">9 Dimensi PermenPANRB:</label>
           <select id="comp-filter" bind:value={selectedCompetencyId} onchange={handleFilterChange} class="select-input">
             <option value="">Semua Dimensi</option>
             {#each competencies as c}
               <option value={c.id}>{c.kode} - {c.nama}</option>
             {/each}
+          </select>
+        </div>
+
+        <div class="filter-item">
+          <label for="level-filter" class="filter-label">Target Level (1-5):</label>
+          <select id="level-filter" bind:value={selectedTargetLevel} onchange={handleFilterChange} class="select-input">
+            <option value="">Semua Level (1-5)</option>
+            <option value="1">Level 1 - Mengingatkan, Mengajak</option>
+            <option value="2">Level 2 - Menerapkan, Memfasilitasi</option>
+            <option value="3">Level 3 - Menyesuaikan, Mengelola Tim</option>
+            <option value="4">Level 4 - Memimpin Perubahan</option>
+            <option value="5">Level 5 - Role Model Nasional</option>
           </select>
         </div>
       {:else if activeTab === "POTENSI"}
@@ -542,9 +536,12 @@
               <div class="q-meta">
                 <span class="q-number">#{(currentPage - 1) * pageSize + index + 1} (ID: {q.id})</span>
 
-                {#if q.jenis_tes === "MANAJERIAL_L1" || q.jenis_tes === "MANAJERIAL_L2"}
+                {#if q.jenis_tes === "MANAJERIAL" || q.jenis_tes === "MANAJERIAL_L1" || q.jenis_tes === "MANAJERIAL_L2"}
                   <Badge variant="info" size="sm">
-                    {q.jenis_tes === "MANAJERIAL_L1" || q.target_level === 1 ? "Manajerial & Soskul Level 1" : "Manajerial & Soskul Level 2"}
+                    Manajerial &amp; Soskul
+                  </Badge>
+                  <Badge variant="default" size="sm">
+                    Level {q.target_level}
                   </Badge>
                 {:else if q.jenis_tes}
                   <Badge variant="info" size="sm">
@@ -713,19 +710,22 @@
     {#if activeTab === "MANAJERIAL"}
       <div class="form-row">
         <div class="form-group">
-          <label for="modal-create-manajerial-lvl" class="input-label">Tingkat Level Kompetensi:</label>
-          <select id="modal-create-manajerial-lvl" bind:value={createManajerialLevel} class="select-input full-width">
-            <option value={1}>Level 1 (Kompetensi Manajerial dan Sosial Kultural Level 1)</option>
-            <option value={2}>Level 2 (Kompetensi Manajerial dan Sosial Kultural Level 2)</option>
-          </select>
-        </div>
-
-        <div class="form-group">
-          <label for="modal-create-comp" class="input-label">Dimensi Kompetensi PermenPANRB:</label>
+          <label for="modal-create-comp" class="input-label">Dimensi Kompetensi PermenPANRB 38/2017:</label>
           <select id="modal-create-comp" bind:value={createCompetencyId} class="select-input full-width">
             {#each competencies as c}
               <option value={c.id}>[{c.kategori}] {c.kode} - {c.nama}</option>
             {/each}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="modal-create-target" class="input-label">Target Level (1-5):</label>
+          <select id="modal-create-target" bind:value={createTargetLevel} class="select-input full-width">
+            <option value={1}>Level 1 - Mengingatkan, mengajak (Paham dasar)</option>
+            <option value={2}>Level 2 - Menerapkan, memfasilitasi (Operasional)</option>
+            <option value={3}>Level 3 - Menyesuaikan, mengelola tim (Taktis/Menengah)</option>
+            <option value={4}>Level 4 - Memimpin perubahan (Strategis)</option>
+            <option value={5}>Level 5 - Role model nasional (Inovator)</option>
           </select>
         </div>
       </div>
@@ -861,22 +861,25 @@
   size="lg"
 >
   <form onsubmit={(e) => { e.preventDefault(); handleUpdateQuestion(); }} class="modal-form">
-    {#if editJenisTes === "MANAJERIAL_L1" || editJenisTes === "MANAJERIAL_L2"}
+    {#if editJenisTes === "MANAJERIAL" || editJenisTes === "MANAJERIAL_L1" || editJenisTes === "MANAJERIAL_L2"}
       <div class="form-row">
         <div class="form-group">
-          <label for="edit-modal-manajerial-lvl" class="input-label">Tingkat Level Kompetensi:</label>
-          <select id="edit-modal-manajerial-lvl" bind:value={editManajerialLevel} class="select-input full-width">
-            <option value={1}>Level 1 (Kompetensi Manajerial dan Sosial Kultural Level 1)</option>
-            <option value={2}>Level 2 (Kompetensi Manajerial dan Sosial Kultural Level 2)</option>
-          </select>
-        </div>
-
-        <div class="form-group">
-          <label for="edit-modal-comp" class="input-label">Dimensi Kompetensi PermenPANRB:</label>
+          <label for="edit-modal-comp" class="input-label">Dimensi Kompetensi PermenPANRB 38/2017:</label>
           <select id="edit-modal-comp" bind:value={editCompetencyId} class="select-input full-width">
             {#each competencies as c}
               <option value={c.id}>[{c.kategori}] {c.kode} - {c.nama}</option>
             {/each}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="edit-modal-target" class="input-label">Target Level (1-5):</label>
+          <select id="edit-modal-target" bind:value={editTargetLevel} class="select-input full-width">
+            <option value={1}>Level 1 - Mengingatkan, mengajak (Paham dasar)</option>
+            <option value={2}>Level 2 - Menerapkan, memfasilitasi (Operasional)</option>
+            <option value={3}>Level 3 - Menyesuaikan, mengelola tim (Taktis/Menengah)</option>
+            <option value={4}>Level 4 - Memimpin perubahan (Strategis)</option>
+            <option value={5}>Level 5 - Role model nasional (Inovator)</option>
           </select>
         </div>
       </div>

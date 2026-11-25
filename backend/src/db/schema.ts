@@ -136,17 +136,19 @@ export const competencyIndicators = mysqlTable(
   ]
 );
 
-// 6b. Test Modules / Paket Modul Soal (Manajerial L1/L2, Potensi, Teknis)
+// 6b. Test Modules / Paket Modul Soal (Manajerial, Potensi, Teknis)
 export const testModules = mysqlTable("test_modules", {
   id: int("id").primaryKey().autoincrement(),
   kode: varchar("kode", { length: 50 }).notNull().unique(),
   nama: varchar("nama", { length: 255 }).notNull(),
   jenis_tes: mysqlEnum("jenis_tes", [
-    "MANAJERIAL_L1",
-    "MANAJERIAL_L2",
+    "MANAJERIAL",
     "POTENSI",
     "TEKNIS",
+    "MANAJERIAL_L1",
+    "MANAJERIAL_L2",
   ]).notNull(),
+  target_level: int("target_level"), // 1 - 5 untuk Manajerial
   deskripsi: text("deskripsi"),
   durasi_menit_default: int("durasi_menit_default").default(60).notNull(),
   created_at: timestamp("created_at").defaultNow(),
@@ -158,12 +160,13 @@ export const questions = mysqlTable("questions", {
   test_module_id: int("test_module_id").references(() => testModules.id),
   competency_id: int("competency_id").references(() => competencies.id),
   jenis_tes: mysqlEnum("jenis_tes", [
-    "MANAJERIAL_L1",
-    "MANAJERIAL_L2",
+    "MANAJERIAL",
     "POTENSI",
     "TEKNIS",
+    "MANAJERIAL_L1",
+    "MANAJERIAL_L2",
   ])
-    .default("MANAJERIAL_L1")
+    .default("MANAJERIAL")
     .notNull(),
   tipe_soal: mysqlEnum("tipe_soal", [
     "SJT",
@@ -204,13 +207,7 @@ export const assessmentSessions = mysqlTable(
     waktu_selesai: timestamp("waktu_selesai").notNull(),
     durasi_menit: int("durasi_menit").default(60).notNull(),
     target_jenjang_id: int("target_jenjang_id"),
-    tujuan_asesmen: mysqlEnum("tujuan_asesmen", [
-      "PEMETAAN_DALAM_JABATAN",
-      "PROYEKSI_JABATAN_LEBIH_TINGGI",
-      "PENDALAMAN_SUKSESOR",
-      "KENAIKAN_KELAS_JABATAN",
-      "SELEKSI_MUTASI_ANTAR_INSTANSI",
-    ])
+    tujuan_asesmen: varchar("tujuan_asesmen", { length: 255 })
       .default("PEMETAAN_DALAM_JABATAN")
       .notNull(),
     status: mysqlEnum("status", ["DRAFT", "BERJALAN", "SELESAI"])
@@ -236,10 +233,11 @@ export const sessionSubTests = mysqlTable(
       .notNull(),
     test_module_id: int("test_module_id").references(() => testModules.id),
     jenis_tes: mysqlEnum("jenis_tes", [
-      "MANAJERIAL_L1",
-      "MANAJERIAL_L2",
+      "MANAJERIAL",
       "POTENSI",
       "TEKNIS",
+      "MANAJERIAL_L1",
+      "MANAJERIAL_L2",
     ]).notNull(),
     urutan: int("urutan").default(1).notNull(),
     durasi_menit: int("durasi_menit").default(60).notNull(),

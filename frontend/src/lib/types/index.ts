@@ -15,9 +15,10 @@ export type TujuanAsesmen =
   | "PROYEKSI_JABATAN_LEBIH_TINGGI"
   | "PENDALAMAN_SUKSESOR"
   | "KENAIKAN_KELAS_JABATAN"
-  | "SELEKSI_MUTASI_ANTAR_INSTANSI";
+  | "SELEKSI_MUTASI_ANTAR_INSTANSI"
+  | string;
 
-export const TUJUAN_ASESMEN_LABELS: Record<TujuanAsesmen, string> = {
+export const TUJUAN_ASESMEN_LABELS: Record<string, string> = {
   PEMETAAN_DALAM_JABATAN: "Pemetaan dalam jabatan",
   PROYEKSI_JABATAN_LEBIH_TINGGI: "Proyeksi pada jabatan yang lebih tinggi",
   PENDALAMAN_SUKSESOR: "Pendalaman suksesor",
@@ -26,17 +27,30 @@ export const TUJUAN_ASESMEN_LABELS: Record<TujuanAsesmen, string> = {
 };
 
 export type JenisTes =
-  | "MANAJERIAL_L1"
-  | "MANAJERIAL_L2"
+  | "MANAJERIAL"
   | "POTENSI"
-  | "TEKNIS";
+  | "TEKNIS"
+  | "MANAJERIAL_L1"
+  | "MANAJERIAL_L2";
 
 export const JENIS_TES_LABELS: Record<JenisTes, string> = {
+  MANAJERIAL: "Kompetensi Manajerial & Sosial Kultural",
+  POTENSI: "Tes Potensi",
+  TEKNIS: "Kompetensi Teknis",
   MANAJERIAL_L1: "Kompetensi Manajerial dan Sosial Kultural Level 1",
   MANAJERIAL_L2: "Kompetensi Manajerial dan Sosial Kultural Level 2",
-  POTENSI: "Potensi",
-  TEKNIS: "Kompetensi Teknis",
 };
+
+export interface TestModule {
+  id: number;
+  kode: string;
+  nama: string;
+  jenis_tes: JenisTes;
+  target_level?: number | null;
+  deskripsi?: string | null;
+  durasi_menit_default: number;
+  created_at?: string;
+}
 
 export interface SessionSubTest {
   id?: number;

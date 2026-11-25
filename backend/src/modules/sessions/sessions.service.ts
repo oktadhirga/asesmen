@@ -347,6 +347,10 @@ export class SessionsService {
       throw new Error("Waktu selesai harus setelah waktu mulai.");
     }
 
+    if (data.tujuan_asesmen !== undefined && data.tujuan_asesmen.trim() === "") {
+      throw new Error("Tujuan asesmen tidak boleh kosong.");
+    }
+
     const jenjangId = await this.resolveJenjangId(
       data.target_jenjang_id ?? data.target_jenjang ?? "PELAKSANA"
     );
