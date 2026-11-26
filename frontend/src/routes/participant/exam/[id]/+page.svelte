@@ -63,7 +63,7 @@
   // Parameter dari Route & Query
   const sessionId = $derived(Number(page.params.id));
   const participantIdQuery = $derived(
-    Number(page.url.searchParams.get("participantId"))
+    Number(page.url.searchParams.get("participantId")),
   );
 
   let participantId = $state<number>(0);
@@ -95,7 +95,9 @@
   const subTests = $derived(examStatus?.sub_tests || []);
   const hasNextSubTest = $derived.by(() => {
     if (!activeSubTest || subTests.length <= 1) return false;
-    return subTests.some((st) => st.urutan > activeSubTest.urutan && st.status !== "SELESAI");
+    return subTests.some(
+      (st) => st.urutan > activeSubTest.urutan && st.status !== "SELESAI",
+    );
   });
 
   // Question aktif saat ini
@@ -103,10 +105,10 @@
 
   // Statistik Jawaban
   const answeredCount = $derived(
-    questions.filter((q) => q.jawaban_peserta?.selected_option_id).length
+    questions.filter((q) => q.jawaban_peserta?.selected_option_id).length,
   );
   const raguCount = $derived(
-    questions.filter((q) => q.jawaban_peserta?.is_ragu).length
+    questions.filter((q) => q.jawaban_peserta?.is_ragu).length,
   );
   const unansweredCount = $derived(questions.length - answeredCount);
 
@@ -133,8 +135,12 @@
       let pId = participantIdQuery;
       if (!pId || isNaN(pId)) {
         // Ambil dari sesi saya jika query param kosong
-        const mySessionsRes = await ApiClient.get<any[]>("/sessions/my-sessions");
-        const found = mySessionsRes.data?.find((s) => s.session_id === sessionId);
+        const mySessionsRes = await ApiClient.get<any[]>(
+          "/sessions/my-sessions",
+        );
+        const found = mySessionsRes.data?.find(
+          (s) => s.session_id === sessionId,
+        );
         if (found) {
           pId = found.participant_id;
         } else {
@@ -145,11 +151,13 @@
 
       // 2. Ambil Status Timer & Proctoring
       const statusRes = await ApiClient.get<ExamStatusData>(
-        `/exams/${participantId}/status`
+        `/exams/${participantId}/status`,
       );
       if (statusRes.success && statusRes.data) {
         examStatus = statusRes.data;
-        remainingSeconds = statusRes.data.sisa_waktu_sub_test_detik ?? statusRes.data.sisa_waktu_detik;
+        remainingSeconds =
+          statusRes.data.sisa_waktu_sub_test_detik ??
+          statusRes.data.sisa_waktu_detik;
         tabSwitchCount = statusRes.data.tab_switch_count || 0;
 
         if (statusRes.data.status === "SELESAI") {
@@ -195,7 +203,9 @@
 
   // Auto-submit saat waktu habis
   async function handleTimeUpAutoSubmit() {
-    alert("Waktu ujian telah berakhir! Sistem akan mengumpulkan lembar jawaban Anda secara otomatis.");
+    alert(
+      "Waktu ujian telah berakhir! Sistem akan mengumpulkan lembar jawaban Anda secara otomatis.",
+    );
     await executeSubmit();
   }
 
@@ -242,7 +252,7 @@
     if (!currentQuestion) return;
 
     const existing = currentQuestion.jawaban_peserta;
-    const newRaguState = !(existing?.is_ragu);
+    const newRaguState = !existing?.is_ragu;
 
     if (existing) {
       existing.is_ragu = newRaguState;
@@ -257,7 +267,8 @@
       try {
         await ApiClient.post<any>(`/exams/${participantId}/answers`, {
           question_id: currentQuestion.id,
-          selected_option_id: currentQuestion.jawaban_peserta.selected_option_id,
+          selected_option_id:
+            currentQuestion.jawaban_peserta.selected_option_id,
           is_ragu: newRaguState,
           session_sub_test_id: activeSubTest?.id,
         });
@@ -299,7 +310,7 @@
     try {
       const res = await ApiClient.post<any>(
         `/exams/sub-tests/${activeSubTest.id}/submit`,
-        {}
+        {},
       );
       if (res.success) {
         isSubTestModalOpen = false;
@@ -322,7 +333,8 @@
 
     const targetId = participantId || sessionId;
     if (!targetId) {
-      submitError = "ID peserta atau sesi tidak valid. Silakan muat ulang halaman.";
+      submitError =
+        "ID peserta atau sesi tidak valid. Silakan muat ulang halaman.";
       isSubmitting = false;
       return;
     }
@@ -360,7 +372,7 @@
     try {
       const res: any = await ApiClient.post<any>(
         `/exams/${participantId}/tab-switch`,
-        {}
+        {},
       );
       if (res && res.success) {
         tabSwitchCount = res.tab_switch_count ?? 0;
@@ -409,7 +421,10 @@
       <div class="exam-brand">
         <span class="exam-tag">
           {#if activeSubTest}
-            SUB-TES {activeSubTest.urutan}: {activeSubTest.jenis_tes === "MANAJERIAL" || activeSubTest.jenis_tes === "MANAJERIAL_L1" || activeSubTest.jenis_tes === "MANAJERIAL_L2"
+            SUB-TES {activeSubTest.urutan}: {activeSubTest.jenis_tes ===
+              "MANAJERIAL" ||
+            activeSubTest.jenis_tes === "MANAJERIAL_L1" ||
+            activeSubTest.jenis_tes === "MANAJERIAL_L2"
               ? "MANAJERIAL & SOSKUL"
               : activeSubTest.jenis_tes === "POTENSI"
                 ? "POTENSI ASN"
@@ -512,7 +527,9 @@
             </span>
             <div class="step-meta">
               <span class="step-title">
-                Sub-Tes {st.urutan}: {st.jenis_tes === "MANAJERIAL" || st.jenis_tes === "MANAJERIAL_L1" || st.jenis_tes === "MANAJERIAL_L2"
+                Sub-Tes {st.urutan}: {st.jenis_tes === "MANAJERIAL" ||
+                st.jenis_tes === "MANAJERIAL_L1" ||
+                st.jenis_tes === "MANAJERIAL_L2"
                   ? "Manajerial & Soskul"
                   : st.jenis_tes === "POTENSI"
                     ? "Tes Potensi"
@@ -576,9 +593,7 @@
                     <span class="spinner-mini"></span> Menyimpan jawaban...
                   </span>
                 {:else if saveSuccessNotice}
-                  <span class="saved-text">
-                    ✓ Tersimpan
-                  </span>
+                  <span class="saved-text"> ✓ Tersimpan </span>
                 {/if}
               </div>
             </div>
@@ -603,10 +618,15 @@
           </div>
 
           <!-- Opsi Jawaban Respon / Pilihan -->
-          <div class="options-container" role="radiogroup" aria-label="Pilihan respon atau jawaban">
+          <div
+            class="options-container"
+            role="radiogroup"
+            aria-label="Pilihan respon atau jawaban"
+          >
             <h4 class="options-label">
               {#if currentQuestion.tipe_soal === "SJT"}
-                Pilihlah respon perilaku yang menurut Anda paling tepat dan efektif:
+                Pilihlah respon perilaku yang menurut Anda paling tepat dan
+                efektif:
               {:else if currentQuestion.tipe_soal === "FORCED_CHOICE"}
                 Pilihlah pernyataan yang paling mencerminkan diri Anda:
               {:else}
@@ -617,7 +637,8 @@
             <div class="options-list">
               {#each currentQuestion.options as opt, optIdx (opt.id)}
                 {@const isSelected =
-                  currentQuestion.jawaban_peserta?.selected_option_id === opt.id}
+                  currentQuestion.jawaban_peserta?.selected_option_id ===
+                  opt.id}
                 <button
                   type="button"
                   class="option-card"
@@ -725,7 +746,9 @@
           <div class="palette-legend">
             <div class="legend-item">
               <span class="legend-swatch answered"></span>
-              <span class="legend-label">Sudah Dijawab ({answeredCount - raguCount})</span>
+              <span class="legend-label"
+                >Sudah Dijawab ({answeredCount - raguCount})</span
+              >
             </div>
             <div class="legend-item">
               <span class="legend-swatch ragu"></span>
@@ -733,7 +756,8 @@
             </div>
             <div class="legend-item">
               <span class="legend-swatch unanswered"></span>
-              <span class="legend-label">Belum Dijawab ({unansweredCount})</span>
+              <span class="legend-label">Belum Dijawab ({unansweredCount})</span
+              >
             </div>
           </div>
 
@@ -765,14 +789,16 @@
       <div class="proctor-warning-icon">⚠️</div>
       <h4 class="warning-title">Perpindahan Jendela Terdeteksi!</h4>
       <p class="warning-text">
-        {lastTabSwitchWarning || "Anda terdeteksi meninggalkan halaman pengerjaan ujian."}
+        {lastTabSwitchWarning ||
+          "Anda terdeteksi meninggalkan halaman pengerjaan ujian."}
       </p>
       <div class="warning-counter-pill">
         Total Catatan Pelanggaran: <strong>{tabSwitchCount} kali</strong>
       </div>
       <p class="warning-subtext">
-        Seluruh log perpindahan tab terekam secara otomatis dalam database pengawasan 
-        dan dapat mempengaruhi evaluasi integritas kompetensi ASN Anda.
+        Seluruh log perpindahan tab terekam secara otomatis dalam database
+        pengawasan dan dapat mempengaruhi evaluasi integritas kompetensi ASN
+        Anda.
       </p>
     </div>
 
@@ -804,7 +830,16 @@
       {/if}
 
       <p class="submit-confirm-text">
-        Anda akan mengumpulkan lembar jawaban untuk <strong>Sub-Tes {activeSubTest?.urutan || 1}: {activeSubTest?.jenis_tes === "MANAJERIAL" || activeSubTest?.jenis_tes === "MANAJERIAL_L1" || activeSubTest?.jenis_tes === "MANAJERIAL_L2" ? "Kompetensi Manajerial & Soskul" : activeSubTest?.jenis_tes === "POTENSI" ? "Tes Potensi" : "Kompetensi Teknis"}</strong>.
+        Anda akan mengumpulkan lembar jawaban untuk <strong
+          >Sub-Tes {activeSubTest?.urutan || 1}: {activeSubTest?.jenis_tes ===
+            "MANAJERIAL" ||
+          activeSubTest?.jenis_tes === "MANAJERIAL_L1" ||
+          activeSubTest?.jenis_tes === "MANAJERIAL_L2"
+            ? "Kompetensi Manajerial & Soskul"
+            : activeSubTest?.jenis_tes === "POTENSI"
+              ? "Tes Potensi"
+              : "Kompetensi Teknis"}</strong
+        >.
       </p>
 
       <!-- Ringkasan Lembar Jawaban Sub-Tes -->
@@ -829,16 +864,22 @@
 
       {#if unansweredCount > 0 || raguCount > 0}
         <Alert variant="warning">
-          Masih terdapat <strong>{unansweredCount} butir belum dijawab</strong> pada sub-tes ini. Setelah dikumpulkan, Anda tidak dapat kembali ke sub-tes ini lagi.
+          Masih terdapat <strong>{unansweredCount} butir belum dijawab</strong> pada
+          sub-tes ini. Setelah dikumpulkan, Anda tidak dapat kembali ke sub-tes ini
+          lagi.
         </Alert>
       {:else}
         <Alert variant="success">
-          Semua <strong>{questions.length} butir soal</strong> pada sub-tes ini telah terjawab dengan lengkap.
+          Semua <strong>{questions.length} butir soal</strong> pada sub-tes ini telah
+          terjawab dengan lengkap.
         </Alert>
       {/if}
 
       <p class="sub-test-notice">
-        ⚡ <em>Setelah tombol di bawah ditekan, sistem akan mengunci sub-tes ini dan membuka sub-tes berikutnya secara otomatis.</em>
+        ⚡ <em
+          >Setelah tombol di bawah ditekan, sistem akan mengunci sub-tes ini dan
+          membuka sub-tes berikutnya secara otomatis.</em
+        >
       </p>
     </div>
 
@@ -877,7 +918,8 @@
       {/if}
 
       <p class="submit-confirm-text">
-        Apakah Anda yakin ingin menyelesaikan dan mengumpulkan lembar jawaban ujian asesmen ini?
+        Apakah Anda yakin ingin menyelesaikan dan mengumpulkan lembar jawaban
+        ujian asesmen ini?
       </p>
 
       <!-- Ringkasan Lembar Jawaban -->
@@ -902,13 +944,15 @@
 
       {#if unansweredCount > 0 || raguCount > 0}
         <Alert variant="warning">
-          Masih terdapat <strong>{unansweredCount} soal belum dijawab</strong> dan 
-          <strong>{raguCount} soal bertanda ragu-ragu</strong>. Setelah dikumpulkan, 
-          Anda tidak dapat mengubah jawaban lagi.
+          Masih terdapat <strong>{unansweredCount} soal belum dijawab</strong>
+          dan
+          <strong>{raguCount} soal bertanda ragu-ragu</strong>. Setelah
+          dikumpulkan, Anda tidak dapat mengubah jawaban lagi.
         </Alert>
       {:else}
         <Alert variant="success">
-          Luar biasa! Seluruh <strong>{questions.length} butir soal</strong> telah Anda jawab dengan lengkap.
+          Luar biasa! Seluruh <strong>{questions.length} butir soal</strong> telah
+          Anda jawab dengan lengkap.
         </Alert>
       {/if}
     </div>
@@ -921,11 +965,7 @@
       >
         Periksa Kembali Soal
       </Button>
-      <Button
-        variant="gold"
-        onclick={executeSubmit}
-        disabled={isSubmitting}
-      >
+      <Button variant="gold" onclick={executeSubmit} disabled={isSubmitting}>
         {isSubmitting ? "Mengumpulkan..." : "Ya, Kumpulkan Lembar Jawaban"}
       </Button>
     {/snippet}
