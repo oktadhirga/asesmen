@@ -1393,6 +1393,8 @@ export async function seedDatabase() {
         kode_soal: q.kode_soal,
         skenario_kasus: q.skenario_kasus,
         target_level: q.target_level,
+        jenis_tes: "MANAJERIAL",
+        tipe_soal: "SJT",
       });
       questionId = Number(insertResult.insertId);
     } else {
@@ -1404,6 +1406,8 @@ export async function seedDatabase() {
           competency_id: compId,
           skenario_kasus: q.skenario_kasus,
           target_level: q.target_level,
+          jenis_tes: "MANAJERIAL",
+          tipe_soal: "SJT",
         })
         .where(eq(questions.id, questionId));
     }

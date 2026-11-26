@@ -126,7 +126,17 @@ export class QuestionsService {
     }
 
     if (params.jenis_tes) {
-      conditions.push(eq(questions.jenis_tes, params.jenis_tes as any));
+      if (params.jenis_tes === "MANAJERIAL") {
+        conditions.push(
+          inArray(questions.jenis_tes, [
+            "MANAJERIAL",
+            "MANAJERIAL_L1",
+            "MANAJERIAL_L2",
+          ] as any)
+        );
+      } else {
+        conditions.push(eq(questions.jenis_tes, params.jenis_tes as any));
+      }
     }
 
     if (params.tipe_soal) {

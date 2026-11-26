@@ -271,6 +271,11 @@ async function runMigration() {
       `);
     }
 
+    // Normalisasi jenis_tes MANAJERIAL_L1 / L2 ke MANAJERIAL
+    await conn.query(`UPDATE questions SET jenis_tes = 'MANAJERIAL' WHERE jenis_tes IN ('MANAJERIAL_L1', 'MANAJERIAL_L2')`);
+    await conn.query(`UPDATE test_modules SET jenis_tes = 'MANAJERIAL' WHERE jenis_tes IN ('MANAJERIAL_L1', 'MANAJERIAL_L2')`);
+    await conn.query(`UPDATE session_sub_tests SET jenis_tes = 'MANAJERIAL' WHERE jenis_tes IN ('MANAJERIAL_L1', 'MANAJERIAL_L2')`);
+
     console.log("✅ Migrasi skema database berhasil selesai!");
   } catch (err) {
     console.error("❌ Gagal migrasi skema:", err);
