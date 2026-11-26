@@ -32,6 +32,17 @@
   let newModDurasi = $state<number>(60);
   let newModDeskripsi = $state("");
 
+  // Edit Module Modal
+  let isEditModuleModalOpen = $state(false);
+  let editingModule = $state<TestModule | null>(null);
+  let editModKode = $state("");
+  let editModNama = $state("");
+  let editModJenisTes = $state<JenisTes>("MANAJERIAL");
+  let editModTargetLevel = $state<number>(1);
+  let editModDurasi = $state<number>(60);
+  let editModDeskripsi = $state("");
+  let isSubmittingEditMod = $state(false);
+
   // Common pagination state
   let currentPage = $state(1);
   let pageSize = $state(5);
@@ -442,6 +453,43 @@
     }
   }
 
+  function openEditModuleModal(mod: TestModule) {
+    editingModule = mod;
+    editModKode = mod.kode;
+    editModNama = mod.nama;
+    editModJenisTes = (mod.jenis_tes === "MANAJERIAL_L1" || mod.jenis_tes === "MANAJERIAL_L2" ? "MANAJERIAL" : mod.jenis_tes) as JenisTes;
+    editModTargetLevel = mod.target_level || 1;
+    editModDurasi = mod.durasi_menit_default || 60;
+    editModDeskripsi = mod.deskripsi || "";
+    isEditModuleModalOpen = true;
+  }
+
+  async function saveEditModule() {
+    if (!editingModule || !editModNama.trim()) return;
+    isSubmittingEditMod = true;
+    try {
+      const res = await ApiClient.put(`/test-modules/${editingModule.id}`, {
+        nama: editModNama.trim(),
+        jenis_tes: editModJenisTes,
+        target_level: editModJenisTes === "MANAJERIAL" ? Number(editModTargetLevel) : null,
+        durasi_menit_default: Number(editModDurasi),
+        deskripsi: editModDeskripsi.trim() || null,
+      });
+
+      if (res.success) {
+        successMessage = `Paket modul ${editingModule.kode} berhasil diperbarui.`;
+        isEditModuleModalOpen = false;
+        await loadModules();
+      } else {
+        errorMessage = res.message || "Gagal memperbarui modul tes.";
+      }
+    } catch (err: any) {
+      errorMessage = err.message || "Gagal memperbarui modul tes.";
+    } finally {
+      isSubmittingEditMod = false;
+    }
+  }
+
   async function handleDeleteModule(mod: TestModule) {
     if (!confirm(`Hapus paket modul ${mod.kode} (${mod.nama})? Seluruh butir soal di bank soal tetap aman.`)) return;
 
@@ -756,6 +804,9 @@
               <div class="mod-actions">
                 <Button variant="gold" size="sm" onclick={() => openAssembleModal(mod)}>
                   ⚙️ Rakit Butir Soal
+                </Button>
+                <Button variant="outline" size="sm" onclick={() => openEditModuleModal(mod)}>
+                  ✏️ Edit
                 </Button>
                 <Button variant="ghost" size="sm" onclick={() => handleDeleteModule(mod)} class="btn-delete">
                   Hapus
@@ -1318,6 +1369,98 @@
     </Button>
     <Button variant="gold" onclick={saveNewModule} isLoading={isSubmitting}>
       Simpan Paket Modul
+    </Button>
+  {/snippet}
+</Modal>
+
+<!-- Modal: Ubah / Edit Paket Modul Tes -->
+<Modal
+  isOpen={isEditModuleModalOpen}
+  title={editingModule ? `✏️ Ubah Paket Modul: ${editingModule.kode}` : "Ubah Paket Modul"}
+  onClose={() => (isEditModuleModalOpen = false)}
+  size="md"
+>
+  <form onsubmit={(e) => { e.preventDefault(); saveEditModule(); }} class="modal-form">
+    <div class="form-row">
+      <div class="form-group">
+        <label for="edit-mod-kode" class="input-label">Kode Paket Modul:</label>
+        <input
+          id="edit-mod-kode"
+          type="text"
+          bind:value={editModKode}
+          disabled
+          class="select-input full-width disabled-input"
+        />
+      </div>
+
+      <div class="form-group">
+        <label for="edit-mod-jenis" class="input-label">Jenis Tes:</label>
+        <select id="edit-mod-jenis" bind:value={editModJenisTes} class="select-input full-width">
+          <option value="MANAJERIAL">Manajerial &amp; Sosial Kultural</option>
+          <option value="POTENSI">Tes Potensi</option>
+          <option value="TEKNIS">Kompetensi Teknis</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="edit-mod-nama" class="input-label">Nama Paket Modul:</label>
+      <input
+        id="edit-mod-nama"
+        type="text"
+        placeholder="Misal: Paket Soal Uji Teknis Pranata Komputer 2026..."
+        bind:value={editModNama}
+        required
+        class="select-input full-width"
+      />
+    </div>
+
+    <div class="form-row">
+      {#if editModJenisTes === "MANAJERIAL"}
+        <div class="form-group">
+          <label for="edit-mod-level" class="input-label">Target Level (1-5):</label>
+          <select id="edit-mod-level" bind:value={editModTargetLevel} class="select-input full-width">
+            <option value={1}>Level 1</option>
+            <option value={2}>Level 2</option>
+            <option value={3}>Level 3</option>
+            <option value={4}>Level 4</option>
+            <option value={5}>Level 5</option>
+          </select>
+        </div>
+      {/if}
+
+      <div class="form-group">
+        <label for="edit-mod-durasi" class="input-label">Durasi Default (Menit):</label>
+        <input
+          id="edit-mod-durasi"
+          type="number"
+          min="5"
+          max="240"
+          bind:value={editModDurasi}
+          required
+          class="select-input full-width"
+        />
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="edit-mod-desc" class="input-label">Deskripsi / Catatan Modul:</label>
+      <textarea
+        id="edit-mod-desc"
+        rows="2"
+        placeholder="Keterangan cakupan instrumen pada paket modul ini..."
+        bind:value={editModDeskripsi}
+        class="textarea-input"
+      ></textarea>
+    </div>
+  </form>
+
+  {#snippet footer()}
+    <Button variant="secondary" onclick={() => (isEditModuleModalOpen = false)} disabled={isSubmittingEditMod}>
+      Batal
+    </Button>
+    <Button variant="gold" onclick={saveEditModule} isLoading={isSubmittingEditMod}>
+      Simpan Perubahan
     </Button>
   {/snippet}
 </Modal>
