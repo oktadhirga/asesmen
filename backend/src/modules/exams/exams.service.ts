@@ -5,6 +5,7 @@ import {
   sessionSubTests,
   participantSubTests,
   testModules,
+  testModuleQuestions,
   participantAnswers,
   questions,
   questionOptions,
@@ -18,6 +19,7 @@ export interface SaveAnswerData {
   question_id: number;
   selected_option_id: number;
   is_ragu?: boolean;
+  session_sub_test_id?: number;
 }
 
 export class ExamsService {
@@ -293,46 +295,166 @@ export class ExamsService {
   /**
    * 2. Mengambil daftar butir soal ujian dengan proteksi kerahasiaan bobot opsi
    */
-  static async getExamQuestions(userId: number, participantId: number, userRole?: string) {
+  static async getExamQuestions(
+    userId: number,
+    participantId: number,
+    userRole?: string,
+    subTestId?: number
+  ) {
     // Validasi kepemilikan participant secara aman
     const participant = await this.resolveParticipant(userId, participantId, userRole);
     const resolvedParticipantId = participant.id;
 
-    // Ambil data sesi peserta untuk menentukan target level ujian
-    let sessionTargetLevel: number | null = null;
-    if (participant.session_id) {
-      const [sessionInfo] = await db
-        .select({
-          id: assessmentSessions.id,
-          target_jenjang_id: assessmentSessions.target_jenjang_id,
-          level_standar_umum: jenjangJabatan.level_standar_umum,
-        })
-        .from(assessmentSessions)
-        .leftJoin(jenjangJabatan, eq(assessmentSessions.target_jenjang_id, jenjangJabatan.id))
-        .where(eq(assessmentSessions.id, participant.session_id))
-        .limit(1);
+    // 1. Tentukan sub-tes yang aktif (jika ada konfigurasi sub-tes pada sesi)
+    let activeSubTest: {
+      id: number;
+      test_module_id: number | null;
+      jenis_tes: string;
+      urutan: number;
+      durasi_menit: number;
+    } | null = null;
 
-      if (sessionInfo?.level_standar_umum) {
-        sessionTargetLevel = sessionInfo.level_standar_umum;
+    if (participant.session_id) {
+      if (subTestId) {
+        const [foundSt] = await db
+          .select({
+            id: sessionSubTests.id,
+            test_module_id: sessionSubTests.test_module_id,
+            jenis_tes: sessionSubTests.jenis_tes,
+            urutan: sessionSubTests.urutan,
+            durasi_menit: sessionSubTests.durasi_menit,
+          })
+          .from(sessionSubTests)
+          .where(
+            and(
+              eq(sessionSubTests.id, subTestId),
+              eq(sessionSubTests.session_id, participant.session_id)
+            )
+          )
+          .limit(1);
+        if (foundSt) activeSubTest = foundSt;
+      }
+
+      if (!activeSubTest) {
+        // Cari sub-tes peserta yang statusnya SEDANG_MENGERJAKAN
+        const [currPartSt] = await db
+          .select({
+            id: sessionSubTests.id,
+            test_module_id: sessionSubTests.test_module_id,
+            jenis_tes: sessionSubTests.jenis_tes,
+            urutan: sessionSubTests.urutan,
+            durasi_menit: sessionSubTests.durasi_menit,
+          })
+          .from(participantSubTests)
+          .innerJoin(
+            sessionSubTests,
+            eq(participantSubTests.session_sub_test_id, sessionSubTests.id)
+          )
+          .where(
+            and(
+              eq(participantSubTests.session_participant_id, resolvedParticipantId),
+              eq(participantSubTests.status, "SEDANG_MENGERJAKAN")
+            )
+          )
+          .limit(1);
+
+        if (currPartSt) activeSubTest = currPartSt;
       }
     }
 
-    // Ambil soal SJT yang sesuai target level sesi asesmen (jika ada)
-    const questionCondition = sessionTargetLevel !== null
-      ? eq(questions.target_level, sessionTargetLevel)
-      : undefined;
+    // 2. Ambil butir soal dari modul sub-tes aktif ATAU target jenjang sesi
+    let allQuestions: any[] = [];
 
-    const allQuestions = await db
-      .select({
-        id: questions.id,
-        competency_id: questions.competency_id,
-        kode_soal: questions.kode_soal,
-        skenario_kasus: questions.skenario_kasus,
-        target_level: questions.target_level,
-      })
-      .from(questions)
-      .where(questionCondition)
-      .orderBy(sql`${questions.id} ASC`);
+    if (activeSubTest?.test_module_id) {
+      // Ambil soal via pivot test_module_questions (M:N)
+      const pivotQuestions = await db
+        .select({
+          id: questions.id,
+          competency_id: questions.competency_id,
+          kode_soal: questions.kode_soal,
+          skenario_kasus: questions.skenario_kasus,
+          target_level: questions.target_level,
+          jenis_tes: questions.jenis_tes,
+          tipe_soal: questions.tipe_soal,
+          kategori_potensi: questions.kategori_potensi,
+          rumpun_teknis: questions.rumpun_teknis,
+        })
+        .from(testModuleQuestions)
+        .innerJoin(questions, eq(testModuleQuestions.question_id, questions.id))
+        .where(eq(testModuleQuestions.test_module_id, activeSubTest.test_module_id))
+        .orderBy(asc(testModuleQuestions.nomor_urut), asc(testModuleQuestions.id));
+
+      if (pivotQuestions.length > 0) {
+        allQuestions = pivotQuestions;
+      } else {
+        // Fallback 1: Jika pivot belum terisi tapi questions.test_module_id ada
+        allQuestions = await db
+          .select({
+            id: questions.id,
+            competency_id: questions.competency_id,
+            kode_soal: questions.kode_soal,
+            skenario_kasus: questions.skenario_kasus,
+            target_level: questions.target_level,
+            jenis_tes: questions.jenis_tes,
+            tipe_soal: questions.tipe_soal,
+            kategori_potensi: questions.kategori_potensi,
+            rumpun_teknis: questions.rumpun_teknis,
+          })
+          .from(questions)
+          .where(eq(questions.test_module_id, activeSubTest.test_module_id))
+          .orderBy(sql`${questions.id} ASC`);
+      }
+    }
+
+    // Fallback 2: Jika belum ada modul atau modul kosong, fallback ke query berdasarkan target level / jenis tes
+    if (allQuestions.length === 0) {
+      let sessionTargetLevel: number | null = null;
+      if (participant.session_id) {
+        const [sessionInfo] = await db
+          .select({
+            id: assessmentSessions.id,
+            target_jenjang_id: assessmentSessions.target_jenjang_id,
+            level_standar_umum: jenjangJabatan.level_standar_umum,
+          })
+          .from(assessmentSessions)
+          .leftJoin(jenjangJabatan, eq(assessmentSessions.target_jenjang_id, jenjangJabatan.id))
+          .where(eq(assessmentSessions.id, participant.session_id))
+          .limit(1);
+
+        if (sessionInfo?.level_standar_umum) {
+          sessionTargetLevel = sessionInfo.level_standar_umum;
+        }
+      }
+
+      const conditions: any[] = [];
+      if (activeSubTest) {
+        conditions.push(eq(questions.jenis_tes, activeSubTest.jenis_tes as any));
+      }
+      if (
+        sessionTargetLevel !== null &&
+        (!activeSubTest || activeSubTest.jenis_tes === "MANAJERIAL")
+      ) {
+        conditions.push(eq(questions.target_level, sessionTargetLevel));
+      }
+
+      const questionCondition = conditions.length > 0 ? and(...conditions) : undefined;
+
+      allQuestions = await db
+        .select({
+          id: questions.id,
+          competency_id: questions.competency_id,
+          kode_soal: questions.kode_soal,
+          skenario_kasus: questions.skenario_kasus,
+          target_level: questions.target_level,
+          jenis_tes: questions.jenis_tes,
+          tipe_soal: questions.tipe_soal,
+          kategori_potensi: questions.kategori_potensi,
+          rumpun_teknis: questions.rumpun_teknis,
+        })
+        .from(questions)
+        .where(questionCondition)
+        .orderBy(sql`${questions.id} ASC`);
+    }
 
     if (allQuestions.length === 0) {
       return [];
@@ -351,11 +473,18 @@ export class ExamsService {
       .from(questionOptions)
       .where(inArray(questionOptions.question_id, questionIds));
 
-    // Ambil jawaban yang telah tersimpan sebelumnya oleh peserta
+    // Ambil jawaban yang telah tersimpan sebelumnya oleh peserta (filter per sub-tes jika aktif)
+    const ansConditions = [eq(participantAnswers.session_participant_id, resolvedParticipantId)];
+    if (activeSubTest) {
+      ansConditions.push(
+        sql`(${participantAnswers.session_sub_test_id} = ${activeSubTest.id} OR ${participantAnswers.session_sub_test_id} IS NULL)`
+      );
+    }
+
     const existingAnswers = await db
       .select()
       .from(participantAnswers)
-      .where(eq(participantAnswers.session_participant_id, resolvedParticipantId));
+      .where(and(...ansConditions));
 
     const answerMap = new Map<number, typeof existingAnswers[0]>();
     for (const ans of existingAnswers) {
@@ -382,7 +511,7 @@ export class ExamsService {
       // Acak urutan pilihan jawaban secara deterministik per peserta dan butir soal
       const optionSeed = participantId * 10007 + q.id;
       const shuffledOpts = this.seededShuffle(rawOpts, optionSeed);
-      const displayLabels = ["A", "B", "C", "D"];
+      const displayLabels = ["A", "B", "C", "D", "E"];
       const displayOpts = shuffledOpts.map((opt, optIdx) => ({
         id: opt.id,
         question_id: opt.question_id,
@@ -398,7 +527,10 @@ export class ExamsService {
         kode_soal: q.kode_soal,
         skenario_kasus: q.skenario_kasus,
         target_level: q.target_level,
+        jenis_tes: q.jenis_tes,
+        tipe_soal: q.tipe_soal,
         options: displayOpts,
+        sub_test_id: activeSubTest?.id || null,
         jawaban_peserta: userAns
           ? {
               selected_option_id: userAns.selected_option_id,
@@ -427,6 +559,22 @@ export class ExamsService {
       throw new Error(
         "Ujian sudah diselesaikan dan tidak dapat menerima jawaban lagi."
       );
+    }
+
+    // Tentukan session_sub_test_id
+    let targetSubTestId = data.session_sub_test_id;
+    if (!targetSubTestId && participant.session_id) {
+      const [curr] = await db
+        .select({ session_sub_test_id: participantSubTests.session_sub_test_id })
+        .from(participantSubTests)
+        .where(
+          and(
+            eq(participantSubTests.session_participant_id, resolvedParticipantId),
+            eq(participantSubTests.status, "SEDANG_MENGERJAKAN")
+          )
+        )
+        .limit(1);
+      if (curr) targetSubTestId = curr.session_sub_test_id;
     }
 
     // Ambil bobot opsi dari database secara aman di server
@@ -467,12 +615,14 @@ export class ExamsService {
           selected_option_id: data.selected_option_id,
           bobot_diperoleh: bobotDiperoleh,
           is_ragu: isRagu,
+          session_sub_test_id: targetSubTestId || existingAnswer.session_sub_test_id,
           updated_at: new Date(),
         })
         .where(eq(participantAnswers.id, existingAnswer.id));
     } else {
       await db.insert(participantAnswers).values({
         session_participant_id: resolvedParticipantId,
+        session_sub_test_id: targetSubTestId || null,
         question_id: data.question_id,
         selected_option_id: data.selected_option_id,
         bobot_diperoleh: bobotDiperoleh,
@@ -484,6 +634,7 @@ export class ExamsService {
       question_id: data.question_id,
       selected_option_id: data.selected_option_id,
       is_ragu: isRagu,
+      session_sub_test_id: targetSubTestId || null,
     };
   }
 
@@ -545,6 +696,41 @@ export class ExamsService {
       ? this.calculateRemainingSeconds(session, participant)
       : 0;
 
+    // Ambil status multi sub-tes peserta (jika ada)
+    const userSubTests = await db
+      .select({
+        id: sessionSubTests.id,
+        participant_sub_test_id: participantSubTests.id,
+        jenis_tes: sessionSubTests.jenis_tes,
+        urutan: sessionSubTests.urutan,
+        durasi_menit: sessionSubTests.durasi_menit,
+        status: participantSubTests.status,
+        waktu_mulai: participantSubTests.waktu_mulai,
+        waktu_selesai: participantSubTests.waktu_selesai,
+      })
+      .from(sessionSubTests)
+      .leftJoin(
+        participantSubTests,
+        and(
+          eq(participantSubTests.session_sub_test_id, sessionSubTests.id),
+          eq(participantSubTests.session_participant_id, resolvedParticipantId)
+        )
+      )
+      .where(eq(sessionSubTests.session_id, participant.session_id!))
+      .orderBy(asc(sessionSubTests.urutan));
+
+    const activeSubTest = userSubTests.find(
+      (st) => st.status === "SEDANG_MENGERJAKAN"
+    ) || null;
+
+    let sisaWaktuSubTest = sisaWaktu;
+    if (activeSubTest?.waktu_mulai) {
+      const startMs = new Date(activeSubTest.waktu_mulai).getTime();
+      const durasiMs = (activeSubTest.durasi_menit || 60) * 60 * 1000;
+      const endMs = startMs + durasiMs;
+      sisaWaktuSubTest = Math.max(0, Math.floor((endMs - Date.now()) / 1000));
+    }
+
     return {
       session_participant_id: resolvedParticipantId,
       status: participant.status,
@@ -552,6 +738,9 @@ export class ExamsService {
       total_doubt: totalDoubt,
       tab_switch_count: participant.tab_switch_count,
       sisa_waktu_detik: sisaWaktu,
+      sisa_waktu_sub_test_detik: sisaWaktuSubTest,
+      active_sub_test: activeSubTest,
+      sub_tests: userSubTests,
       waktu_login: participant.waktu_login,
       waktu_submit: participant.waktu_submit,
     };

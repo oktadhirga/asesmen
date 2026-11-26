@@ -9,6 +9,7 @@ import {
   competencyLevels,
   competencyIndicators,
   testModules,
+  testModuleQuestions,
 } from "./schema";
 import { eq, and } from "drizzle-orm";
 import bcrypt from "bcryptjs";
@@ -1503,13 +1504,46 @@ export async function seedDatabase() {
       .where(eq(testModules.kode, m.kode))
       .limit(1);
 
+    let modId: number;
     if (existingMod.length === 0) {
-      await db.insert(testModules).values(m);
+      const [res] = await db.insert(testModules).values(m);
+      modId = Number(res.insertId);
     } else {
+      modId = existingMod[0]!.id;
       await db
         .update(testModules)
         .set(m)
         .where(eq(testModules.kode, m.kode));
+    }
+
+    // Hubungkan butir soal yang sesuai ke modul ini (pivot test_module_questions)
+    if (m.target_level) {
+      const matchedQuestions = await db
+        .select({ id: questions.id })
+        .from(questions)
+        .where(eq(questions.target_level, m.target_level));
+
+      let urutan = 1;
+      for (const q of matchedQuestions) {
+        const [existingPivot] = await db
+          .select({ id: testModuleQuestions.id })
+          .from(testModuleQuestions)
+          .where(
+            and(
+              eq(testModuleQuestions.test_module_id, modId),
+              eq(testModuleQuestions.question_id, q.id)
+            )
+          )
+          .limit(1);
+
+        if (!existingPivot) {
+          await db.insert(testModuleQuestions).values({
+            test_module_id: modId,
+            question_id: q.id,
+            nomor_urut: urutan++,
+          });
+        }
+      }
     }
   }
 

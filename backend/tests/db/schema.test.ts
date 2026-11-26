@@ -18,6 +18,7 @@ describe("Database Schema Definitions (TDD Tahap 1 & Tahap 14.1 & Multi-Tes)", (
     expect(schema.competencyIndicators).toBeDefined();
     // Tabel multi-tes modular baru
     expect((schema as any).testModules).toBeDefined();
+    expect((schema as any).testModuleQuestions).toBeDefined();
     expect((schema as any).sessionSubTests).toBeDefined();
     expect((schema as any).participantSubTests).toBeDefined();
   });
@@ -97,6 +98,7 @@ describe("Database Schema Definitions (TDD Tahap 1 & Tahap 14.1 & Multi-Tes)", (
     const cols = getTableColumns(schema.participantAnswers);
     expect(cols.id).toBeDefined();
     expect(cols.session_participant_id).toBeDefined();
+    expect(cols.session_sub_test_id).toBeDefined();
     expect(cols.question_id).toBeDefined();
     expect(cols.selected_option_id).toBeDefined();
     expect(cols.bobot_diperoleh).toBeDefined();

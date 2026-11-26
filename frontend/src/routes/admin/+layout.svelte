@@ -57,7 +57,7 @@
           class="admin-tab"
           class:is-active={currentPath.startsWith("/admin/questions")}
         >
-          Bank Soal SJT
+          Bank Soal &amp; Modul
         </a>
         <a
           href="/admin/users"

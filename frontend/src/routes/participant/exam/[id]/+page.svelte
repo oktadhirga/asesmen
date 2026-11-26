@@ -32,6 +32,17 @@
     } | null;
   }
 
+  interface SubTestInfo {
+    id: number;
+    participant_sub_test_id?: number;
+    jenis_tes: string;
+    urutan: number;
+    durasi_menit: number;
+    status: string;
+    waktu_mulai: string | null;
+    waktu_selesai: string | null;
+  }
+
   interface ExamStatusData {
     session_participant_id: number;
     session_id: number;
@@ -39,7 +50,10 @@
     durasi_menit: number;
     status: string;
     sisa_waktu_detik: number;
+    sisa_waktu_sub_test_detik?: number;
     tab_switch_count: number;
+    active_sub_test?: SubTestInfo | null;
+    sub_tests?: SubTestInfo[];
   }
 
   // Parameter dari Route & Query
@@ -66,10 +80,19 @@
   let isSavingAnswer = $state(false);
   let saveSuccessNotice = $state(false);
 
-  // Status Modal Konfirmasi Submit Akhir
+  // Status Modal Konfirmasi Submit Akhir & Sub-Tes
   let isSubmitModalOpen = $state(false);
+  let isSubTestModalOpen = $state(false);
   let isSubmitting = $state(false);
   let submitError = $state<string | null>(null);
+
+  // Sub-Tes Aktif & Navigasi
+  const activeSubTest = $derived(examStatus?.active_sub_test || null);
+  const subTests = $derived(examStatus?.sub_tests || []);
+  const hasNextSubTest = $derived.by(() => {
+    if (!activeSubTest || subTests.length <= 1) return false;
+    return subTests.some((st) => st.urutan > activeSubTest.urutan && st.status !== "SELESAI");
+  });
 
   // Question aktif saat ini
   const currentQuestion = $derived(questions[currentIndex] || null);
@@ -122,7 +145,7 @@
       );
       if (statusRes.success && statusRes.data) {
         examStatus = statusRes.data;
-        remainingSeconds = statusRes.data.sisa_waktu_detik;
+        remainingSeconds = statusRes.data.sisa_waktu_sub_test_detik ?? statusRes.data.sisa_waktu_detik;
         tabSwitchCount = statusRes.data.tab_switch_count || 0;
 
         if (statusRes.data.status === "SELESAI") {
@@ -131,10 +154,12 @@
         }
       }
 
-      // 3. Ambil Daftar Soal Ujian
-      const questionsRes = await ApiClient.get<ExamQuestion[]>(
-        `/exams/${participantId}/questions`
-      );
+      // 3. Ambil Daftar Soal Ujian (otomatis memfilter modul sub-tes aktif)
+      const qUrl = statusRes.data?.active_sub_test
+        ? `/exams/${participantId}/questions?sub_test_id=${statusRes.data.active_sub_test.id}`
+        : `/exams/${participantId}/questions`;
+
+      const questionsRes = await ApiClient.get<ExamQuestion[]>(qUrl);
       if (questionsRes.success && questionsRes.data) {
         questions = questionsRes.data;
       } else {
@@ -192,6 +217,7 @@
         question_id: currentQuestion.id,
         selected_option_id: optionId,
         is_ragu: isRagu,
+        session_sub_test_id: activeSubTest?.id,
       });
 
       if (res.success) {
@@ -229,6 +255,7 @@
           question_id: currentQuestion.id,
           selected_option_id: currentQuestion.jawaban_peserta.selected_option_id,
           is_ragu: newRaguState,
+          session_sub_test_id: activeSubTest?.id,
         });
       } catch (err) {
         console.error("Gagal update status ragu:", err);
@@ -246,6 +273,8 @@
   function nextQuestion() {
     if (currentIndex < questions.length - 1) {
       currentIndex += 1;
+    } else if (hasNextSubTest) {
+      isSubTestModalOpen = true;
     } else {
       isSubmitModalOpen = true;
     }
@@ -254,6 +283,31 @@
   function prevQuestion() {
     if (currentIndex > 0) {
       currentIndex -= 1;
+    }
+  }
+
+  // Submit Sub-Tes Terpilih & Transisi ke Sub-Tes Selanjutnya
+  async function executeSubmitSubTest() {
+    if (!activeSubTest) return;
+    isSubmitting = true;
+    submitError = null;
+
+    try {
+      const res = await ApiClient.post<any>(
+        `/exams/sub-tests/${activeSubTest.id}/submit`,
+        {}
+      );
+      if (res.success) {
+        isSubTestModalOpen = false;
+        currentIndex = 0;
+        await loadExamData();
+      } else {
+        submitError = res.message || "Gagal mengumpulkan sub-tes.";
+      }
+    } catch (err: any) {
+      submitError = err.message || "Terjadi kesalahan saat submit sub-tes.";
+    } finally {
+      isSubmitting = false;
     }
   }
 
@@ -349,7 +403,17 @@
   <header class="exam-header glass-panel">
     <div class="exam-header-left">
       <div class="exam-brand">
-        <span class="exam-tag">SESI ASESMEN SJT</span>
+        <span class="exam-tag">
+          {#if activeSubTest}
+            SUB-TES {activeSubTest.urutan}: {activeSubTest.jenis_tes === "MANAJERIAL" || activeSubTest.jenis_tes === "MANAJERIAL_L1" || activeSubTest.jenis_tes === "MANAJERIAL_L2"
+              ? "MANAJERIAL & SOSKUL"
+              : activeSubTest.jenis_tes === "POTENSI"
+                ? "POTENSI ASN"
+                : "KOMPETENSI TEKNIS"}
+          {:else}
+            ASESMEN KOMPETENSI ASN
+          {/if}
+        </span>
         <h2 class="exam-title">
           {examStatus?.judul_sesi || "Asesmen Kompetensi ASN"}
         </h2>
@@ -401,17 +465,68 @@
         </div>
       </div>
 
-      <!-- Tombol Selesaikan Ujian -->
-      <Button
-        variant="gold"
-        size="sm"
-        onclick={() => (isSubmitModalOpen = true)}
-        disabled={isLoading || isSubmitting}
-      >
-        Kumpulkan Ujian
-      </Button>
+      <!-- Tombol Selesaikan Sub-Tes / Ujian -->
+      {#if hasNextSubTest}
+        <Button
+          variant="gold"
+          size="sm"
+          onclick={() => (isSubTestModalOpen = true)}
+          disabled={isLoading || isSubmitting}
+        >
+          Kumpulkan Sub-Tes
+        </Button>
+      {:else}
+        <Button
+          variant="gold"
+          size="sm"
+          onclick={() => (isSubmitModalOpen = true)}
+          disabled={isLoading || isSubmitting}
+        >
+          Kumpulkan Ujian
+        </Button>
+      {/if}
     </div>
   </header>
+
+  <!-- Stepper Multi Sub-Tes (Jika ada lebih dari 1 sub-tes) -->
+  {#if subTests.length > 1}
+    <div class="sub-tests-bar glass-panel">
+      <div class="stepper-track">
+        {#each subTests as st}
+          <div
+            class="stepper-step"
+            class:is-active={st.status === "SEDANG_MENGERJAKAN"}
+            class:is-done={st.status === "SELESAI"}
+            class:is-pending={st.status === "BELUM_MULAI"}
+          >
+            <span class="step-circle">
+              {#if st.status === "SELESAI"}
+                ✓
+              {:else}
+                {st.urutan}
+              {/if}
+            </span>
+            <div class="step-meta">
+              <span class="step-title">
+                Sub-Tes {st.urutan}: {st.jenis_tes === "MANAJERIAL" || st.jenis_tes === "MANAJERIAL_L1" || st.jenis_tes === "MANAJERIAL_L2"
+                  ? "Manajerial & Soskul"
+                  : st.jenis_tes === "POTENSI"
+                    ? "Tes Potensi"
+                    : "Kompetensi Teknis"}
+              </span>
+              <span class="step-badge">
+                {st.status === "SEDANG_MENGERJAKAN"
+                  ? "Sedang Dikerjakan"
+                  : st.status === "SELESAI"
+                    ? "Selesai"
+                    : "Menunggu"}
+              </span>
+            </div>
+          </div>
+        {/each}
+      </div>
+    </div>
+  {/if}
 
   <!-- Error / Loading State -->
   {#if errorMessage}
@@ -531,13 +646,21 @@
               <Button variant="primary" size="sm" onclick={nextQuestion}>
                 Soal Selanjutnya →
               </Button>
+            {:else if hasNextSubTest}
+              <Button
+                variant="gold"
+                size="sm"
+                onclick={() => (isSubTestModalOpen = true)}
+              >
+                Kumpulkan Sub-Tes &amp; Lanjut →
+              </Button>
             {:else}
               <Button
                 variant="gold"
                 size="sm"
                 onclick={() => (isSubmitModalOpen = true)}
               >
-                Tinjau & Selesaikan Ujian
+                Tinjau &amp; Selesaikan Ujian
               </Button>
             {/if}
           </div>
@@ -643,6 +766,79 @@
   </Modal>
 {/if}
 
+<!-- Modal Konfirmasi Selesai Sub-Tes -->
+{#if isSubTestModalOpen}
+  <Modal
+    title={`Konfirmasi Selesai Sub-Tes ${activeSubTest?.urutan || 1}`}
+    size="md"
+    isOpen={isSubTestModalOpen}
+    onClose={() => (isSubTestModalOpen = false)}
+  >
+    <div class="submit-confirm-content">
+      {#if submitError}
+        <Alert variant="error">
+          {submitError}
+        </Alert>
+      {/if}
+
+      <p class="submit-confirm-text">
+        Anda akan mengumpulkan lembar jawaban untuk <strong>Sub-Tes {activeSubTest?.urutan || 1}: {activeSubTest?.jenis_tes === "MANAJERIAL" || activeSubTest?.jenis_tes === "MANAJERIAL_L1" || activeSubTest?.jenis_tes === "MANAJERIAL_L2" ? "Kompetensi Manajerial & Soskul" : activeSubTest?.jenis_tes === "POTENSI" ? "Tes Potensi" : "Kompetensi Teknis"}</strong>.
+      </p>
+
+      <!-- Ringkasan Lembar Jawaban Sub-Tes -->
+      <div class="recap-grid">
+        <div class="recap-card">
+          <span class="recap-val">{questions.length}</span>
+          <span class="recap-lbl">Total Soal Sub-Tes</span>
+        </div>
+        <div class="recap-card highlight-success">
+          <span class="recap-val">{answeredCount}</span>
+          <span class="recap-lbl">Sudah Dijawab</span>
+        </div>
+        <div class="recap-card highlight-warning">
+          <span class="recap-val">{raguCount}</span>
+          <span class="recap-lbl">Masih Ragu</span>
+        </div>
+        <div class="recap-card highlight-danger">
+          <span class="recap-val">{unansweredCount}</span>
+          <span class="recap-lbl">Belum Dijawab</span>
+        </div>
+      </div>
+
+      {#if unansweredCount > 0 || raguCount > 0}
+        <Alert variant="warning">
+          Masih terdapat <strong>{unansweredCount} butir belum dijawab</strong> pada sub-tes ini. Setelah dikumpulkan, Anda tidak dapat kembali ke sub-tes ini lagi.
+        </Alert>
+      {:else}
+        <Alert variant="success">
+          Semua <strong>{questions.length} butir soal</strong> pada sub-tes ini telah terjawab dengan lengkap.
+        </Alert>
+      {/if}
+
+      <p class="sub-test-notice">
+        ⚡ <em>Setelah tombol di bawah ditekan, sistem akan mengunci sub-tes ini dan membuka sub-tes berikutnya secara otomatis.</em>
+      </p>
+    </div>
+
+    {#snippet footer()}
+      <Button
+        variant="ghost"
+        onclick={() => (isSubTestModalOpen = false)}
+        disabled={isSubmitting}
+      >
+        Periksa Kembali
+      </Button>
+      <Button
+        variant="gold"
+        onclick={executeSubmitSubTest}
+        isLoading={isSubmitting}
+      >
+        Kumpulkan &amp; Lanjut ke Sub-Tes Berikutnya →
+      </Button>
+    {/snippet}
+  </Modal>
+{/if}
+
 <!-- Modal Konfirmasi Kumpulkan Ujian -->
 {#if isSubmitModalOpen}
   <Modal
@@ -733,6 +929,92 @@
     gap: var(--space-4);
     flex-wrap: wrap;
     border-top: 3px solid var(--color-brand-primary);
+  }
+
+  /* Multi Sub-Test Stepper Bar */
+  .sub-tests-bar {
+    padding: var(--space-3) var(--space-6);
+    border-left: 4px solid var(--color-brand-accent);
+  }
+
+  .stepper-track {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    flex-wrap: wrap;
+  }
+
+  .stepper-step {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg-subtle);
+    border: 1px solid var(--color-border-default);
+    transition: all var(--transition-fast);
+  }
+
+  .stepper-step.is-active {
+    background-color: rgba(234, 179, 8, 0.1);
+    border-color: var(--color-brand-accent);
+    box-shadow: 0 0 0 1px var(--color-brand-accent);
+  }
+
+  .stepper-step.is-done {
+    background-color: rgba(16, 185, 129, 0.08);
+    border-color: var(--color-success);
+  }
+
+  .step-circle {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-bold);
+    background-color: var(--color-border-default);
+    color: var(--color-text-muted);
+  }
+
+  .stepper-step.is-active .step-circle {
+    background-color: var(--color-brand-accent);
+    color: #ffffff;
+  }
+
+  .stepper-step.is-done .step-circle {
+    background-color: var(--color-success);
+    color: #ffffff;
+  }
+
+  .step-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .step-title {
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-bold);
+    color: var(--color-text-main);
+  }
+
+  .step-badge {
+    font-size: 10px;
+    color: var(--color-text-muted);
+  }
+
+  .stepper-step.is-active .step-badge {
+    color: var(--color-brand-primary);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .sub-test-notice {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-subtle);
+    margin-top: var(--space-3);
   }
 
   .exam-header-left {

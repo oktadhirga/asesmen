@@ -190,4 +190,107 @@ export const testModulesRoute = new Elysia()
           }),
         }
       )
+
+      // 6. GET /api/test-modules/:id/questions (Daftar Butir Soal dalam Modul)
+      .get(
+        "/:id/questions",
+        async ({ params }) => {
+          const questionsList = await TestModulesService.getModuleQuestions(
+            Number(params.id)
+          );
+
+          return {
+            success: true,
+            data: questionsList,
+          };
+        },
+        {
+          params: t.Object({
+            id: t.String(),
+          }),
+        }
+      )
+
+      // 7. POST /api/test-modules/:id/questions (Rangkai / Assign Soal ke Modul)
+      .post(
+        "/:id/questions",
+        async ({ params, body, set }) => {
+          try {
+            await TestModulesService.assignQuestionsToModule(
+              Number(params.id),
+              body.question_ids
+            );
+
+            return {
+              success: true,
+              message: "Butir soal berhasil dirangkai ke dalam modul tes",
+            };
+          } catch (err: any) {
+            set.status = 400;
+            return {
+              success: false,
+              message: err.message || "Gagal merangkai butir soal ke modul",
+            };
+          }
+        },
+        {
+          params: t.Object({
+            id: t.String(),
+          }),
+          body: t.Object({
+            question_ids: t.Array(t.Number(), { minItems: 1 }),
+          }),
+        }
+      )
+
+      // 8. DELETE /api/test-modules/:id/questions/:questionId (Lepas Soal dari Modul)
+      .delete(
+        "/:id/questions/:questionId",
+        async ({ params }) => {
+          await TestModulesService.removeQuestionFromModule(
+            Number(params.id),
+            Number(params.questionId)
+          );
+
+          return {
+            success: true,
+            message: "Butir soal berhasil dilepas dari modul tes",
+          };
+        },
+        {
+          params: t.Object({
+            id: t.String(),
+            questionId: t.String(),
+          }),
+        }
+      )
+
+      // 9. PUT /api/test-modules/:id/questions/reorder (Urutkan Ulang Soal Modul)
+      .put(
+        "/:id/questions/reorder",
+        async ({ params, body }) => {
+          await TestModulesService.reorderModuleQuestions(
+            Number(params.id),
+            body.items
+          );
+
+          return {
+            success: true,
+            message: "Urutan soal berhasil diperbarui",
+          };
+        },
+        {
+          params: t.Object({
+            id: t.String(),
+          }),
+          body: t.Object({
+            items: t.Array(
+              t.Object({
+                question_id: t.Number(),
+                nomor_urut: t.Number(),
+              })
+            ),
+          }),
+        }
+      )
   );

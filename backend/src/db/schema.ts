@@ -8,6 +8,7 @@ import {
   decimal,
   boolean,
   foreignKey,
+  index,
 } from "drizzle-orm/mysql-core";
 import { relations } from "drizzle-orm";
 
@@ -155,34 +156,62 @@ export const testModules = mysqlTable("test_modules", {
 });
 
 // 7. Questions (Multi-format: SJT, Multiple Choice, Likert, Forced Choice)
-export const questions = mysqlTable("questions", {
-  id: int("id").primaryKey().autoincrement(),
-  test_module_id: int("test_module_id").references(() => testModules.id),
-  competency_id: int("competency_id").references(() => competencies.id),
-  jenis_tes: mysqlEnum("jenis_tes", [
-    "MANAJERIAL",
-    "POTENSI",
-    "TEKNIS",
-    "MANAJERIAL_L1",
-    "MANAJERIAL_L2",
-  ])
-    .default("MANAJERIAL")
-    .notNull(),
-  tipe_soal: mysqlEnum("tipe_soal", [
-    "SJT",
-    "MULTIPLE_CHOICE",
-    "LIKERT",
-    "FORCED_CHOICE",
-  ])
-    .default("SJT")
-    .notNull(),
-  kategori_potensi: varchar("kategori_potensi", { length: 100 }),
-  rumpun_teknis: varchar("rumpun_teknis", { length: 255 }),
-  kode_soal: varchar("kode_soal", { length: 50 }),
-  skenario_kasus: text("skenario_kasus").notNull(),
-  target_level: int("target_level").default(1),
-  created_at: timestamp("created_at").defaultNow(),
-});
+export const questions = mysqlTable(
+  "questions",
+  {
+    id: int("id").primaryKey().autoincrement(),
+    test_module_id: int("test_module_id").references(() => testModules.id),
+    competency_id: int("competency_id").references(() => competencies.id),
+    jenis_tes: mysqlEnum("jenis_tes", [
+      "MANAJERIAL",
+      "POTENSI",
+      "TEKNIS",
+      "MANAJERIAL_L1",
+      "MANAJERIAL_L2",
+    ])
+      .default("MANAJERIAL")
+      .notNull(),
+    tipe_soal: mysqlEnum("tipe_soal", [
+      "SJT",
+      "MULTIPLE_CHOICE",
+      "LIKERT",
+      "FORCED_CHOICE",
+    ])
+      .default("SJT")
+      .notNull(),
+    kategori_potensi: varchar("kategori_potensi", { length: 100 }),
+    rumpun_teknis: varchar("rumpun_teknis", { length: 255 }),
+    kode_soal: varchar("kode_soal", { length: 50 }),
+    skenario_kasus: text("skenario_kasus").notNull(),
+    target_level: int("target_level").default(1),
+    created_at: timestamp("created_at").defaultNow(),
+  },
+  (table) => [
+    index("idx_q_jenis_level").on(table.jenis_tes, table.target_level),
+    index("idx_q_competency").on(table.competency_id),
+    index("idx_q_module").on(table.test_module_id),
+  ]
+);
+
+// 7b. Test Module Questions (Many-to-Many Pivot: Paket Modul <-> Butir Soal)
+export const testModuleQuestions = mysqlTable(
+  "test_module_questions",
+  {
+    id: int("id").primaryKey().autoincrement(),
+    test_module_id: int("test_module_id")
+      .references(() => testModules.id, { onDelete: "cascade" })
+      .notNull(),
+    question_id: int("question_id")
+      .references(() => questions.id, { onDelete: "cascade" })
+      .notNull(),
+    nomor_urut: int("nomor_urut").default(1).notNull(),
+    created_at: timestamp("created_at").defaultNow(),
+  },
+  (table) => [
+    index("idx_tmq_module").on(table.test_module_id),
+    index("idx_tmq_question").on(table.question_id),
+  ]
+);
 
 // 8. Question Options (Opsi berbobot dan/atau kunci jawaban)
 export const questionOptions = mysqlTable("question_options", {
@@ -319,6 +348,7 @@ export const participantAnswers = mysqlTable(
   {
     id: int("id").primaryKey().autoincrement(),
     session_participant_id: int("session_participant_id"),
+    session_sub_test_id: int("session_sub_test_id").references(() => sessionSubTests.id),
     question_id: int("question_id").references(() => questions.id),
     selected_option_id: int("selected_option_id").references(() => questionOptions.id),
     bobot_diperoleh: int("bobot_diperoleh").default(0).notNull(),
@@ -331,6 +361,15 @@ export const participantAnswers = mysqlTable(
       columns: [table.session_participant_id],
       foreignColumns: [sessionParticipants.id],
     }),
+    foreignKey({
+      name: "fk_ans_session_sub_test",
+      columns: [table.session_sub_test_id],
+      foreignColumns: [sessionSubTests.id],
+    }),
+    index("idx_pa_participant_sub").on(
+      table.session_participant_id,
+      table.session_sub_test_id
+    ),
   ]
 );
 
@@ -396,8 +435,23 @@ export const competencyIndicatorsRelations = relations(
 
 export const testModulesRelations = relations(testModules, ({ many }) => ({
   questions: many(questions),
+  moduleQuestions: many(testModuleQuestions),
   subTests: many(sessionSubTests),
 }));
+
+export const testModuleQuestionsRelations = relations(
+  testModuleQuestions,
+  ({ one }) => ({
+    module: one(testModules, {
+      fields: [testModuleQuestions.test_module_id],
+      references: [testModules.id],
+    }),
+    question: one(questions, {
+      fields: [testModuleQuestions.question_id],
+      references: [questions.id],
+    }),
+  })
+);
 
 export const questionsRelations = relations(questions, ({ one, many }) => ({
   competency: one(competencies, {
@@ -408,6 +462,7 @@ export const questionsRelations = relations(questions, ({ one, many }) => ({
     fields: [questions.test_module_id],
     references: [testModules.id],
   }),
+  moduleQuestions: many(testModuleQuestions),
   options: many(questionOptions),
   answers: many(participantAnswers),
 }));
@@ -447,6 +502,7 @@ export const sessionSubTestsRelations = relations(
       references: [testModules.id],
     }),
     participantSubTests: many(participantSubTests),
+    answers: many(participantAnswers),
   })
 );
 
@@ -486,6 +542,10 @@ export const participantAnswersRelations = relations(
     sessionParticipant: one(sessionParticipants, {
       fields: [participantAnswers.session_participant_id],
       references: [sessionParticipants.id],
+    }),
+    sessionSubTest: one(sessionSubTests, {
+      fields: [participantAnswers.session_sub_test_id],
+      references: [sessionSubTests.id],
     }),
     question: one(questions, {
       fields: [participantAnswers.question_id],

@@ -50,7 +50,7 @@ export const examsRoute = new Elysia()
       // 2. GET /api/exams/:participantId/questions (Bank Soal Ujian)
       .get(
         "/:participantId/questions",
-        async ({ params, user, set }) => {
+        async ({ params, query, user, set }) => {
           if (!user) {
             set.status = 401;
             return { success: false, message: "Token autentikasi tidak ditemukan" };
@@ -60,7 +60,8 @@ export const examsRoute = new Elysia()
             const data = await ExamsService.getExamQuestions(
               user.id,
               Number(params.participantId),
-              user.role
+              user.role,
+              query?.sub_test_id ? Number(query.sub_test_id) : undefined
             );
 
             return {
@@ -80,6 +81,11 @@ export const examsRoute = new Elysia()
           params: t.Object({
             participantId: t.String(),
           }),
+          query: t.Optional(
+            t.Object({
+              sub_test_id: t.Optional(t.String()),
+            })
+          ),
         }
       )
 
@@ -100,6 +106,7 @@ export const examsRoute = new Elysia()
                 question_id: Number(body.question_id),
                 selected_option_id: Number(body.selected_option_id),
                 is_ragu: body.is_ragu,
+                session_sub_test_id: body.session_sub_test_id,
               },
               user.role
             );
@@ -125,6 +132,7 @@ export const examsRoute = new Elysia()
             question_id: t.Number(),
             selected_option_id: t.Number(),
             is_ragu: t.Optional(t.Boolean()),
+            session_sub_test_id: t.Optional(t.Number()),
           }),
         }
       )

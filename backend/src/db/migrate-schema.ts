@@ -242,6 +242,35 @@ async function runMigration() {
       await conn.query("ALTER TABLE session_participants DROP COLUMN token_akses");
     }
 
+    // Check test_module_questions pivot table
+    console.log("Membuat tabel test_module_questions (pivot M:N paket modul dan butir soal)...");
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS test_module_questions (
+        id int AUTO_INCREMENT PRIMARY KEY,
+        test_module_id int NOT NULL,
+        question_id int NOT NULL,
+        nomor_urut int NOT NULL DEFAULT 1,
+        created_at timestamp DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT fk_tmq_module FOREIGN KEY (test_module_id) REFERENCES test_modules (id) ON DELETE CASCADE,
+        CONSTRAINT fk_tmq_question FOREIGN KEY (question_id) REFERENCES questions (id) ON DELETE CASCADE,
+        INDEX idx_tmq_module (test_module_id),
+        INDEX idx_tmq_question (question_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // Check participant_answers columns
+    const [paCols]: any = await conn.query("SHOW COLUMNS FROM participant_answers");
+    const paColNames = paCols.map((c: any) => c.Field);
+    if (!paColNames.includes("session_sub_test_id")) {
+      console.log("Menambahkan kolom session_sub_test_id ke participant_answers...");
+      await conn.query(`
+        ALTER TABLE participant_answers
+        ADD COLUMN session_sub_test_id int NULL,
+        ADD CONSTRAINT fk_ans_session_sub_test FOREIGN KEY (session_sub_test_id) REFERENCES session_sub_tests(id) ON DELETE SET NULL,
+        ADD INDEX idx_pa_participant_sub (session_participant_id, session_sub_test_id)
+      `);
+    }
+
     console.log("✅ Migrasi skema database berhasil selesai!");
   } catch (err) {
     console.error("❌ Gagal migrasi skema:", err);

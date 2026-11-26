@@ -2,9 +2,9 @@
   import { onMount } from "svelte";
   import { ApiClient } from "../../../lib/api/client";
   import { Card, Badge, Button, Input, Modal, Alert } from "../../../lib/components/ui";
-  import type { Question, Competency, TipeSoal, JenisTes } from "../../../lib/types";
+  import type { Question, Competency, TipeSoal, JenisTes, TestModule } from "../../../lib/types";
 
-  type TabCategory = "MANAJERIAL" | "POTENSI" | "TEKNIS";
+  type TabCategory = "MANAJERIAL" | "POTENSI" | "TEKNIS" | "MODUL";
 
   let activeTab = $state<TabCategory>("MANAJERIAL");
   let questions = $state<Question[]>([]);
@@ -13,6 +13,24 @@
   let isSubmitting = $state(false);
   let errorMessage = $state<string | null>(null);
   let successMessage = $state<string | null>(null);
+
+  // Modul State
+  let modules = $state<TestModule[]>([]);
+  let isAssembleModalOpen = $state(false);
+  let activeAssembleModule = $state<TestModule | null>(null);
+  let moduleQuestions = $state<any[]>([]);
+  let availableBankQuestions = $state<Question[]>([]);
+  let selectedQuestionsToAdd = $state<number[]>([]);
+  let isLoadingModuleQuestions = $state(false);
+
+  // Create Module Modal
+  let isCreateModuleModalOpen = $state(false);
+  let newModKode = $state("");
+  let newModNama = $state("");
+  let newModJenisTes = $state<JenisTes>("MANAJERIAL");
+  let newModTargetLevel = $state<number>(1);
+  let newModDurasi = $state<number>(60);
+  let newModDeskripsi = $state("");
 
   // Common pagination state
   let currentPage = $state(1);
@@ -62,7 +80,27 @@
   let editCorrectOption = $state<string>("A");
   let editOptions = $state<Array<{ label: string; teks: string; bobot: number; is_correct?: boolean }>>([]);
 
+  async function loadModules() {
+    isLoading = true;
+    errorMessage = null;
+    try {
+      const res = await ApiClient.get<TestModule[]>("/test-modules");
+      if (res.success && res.data) {
+        modules = res.data;
+      }
+    } catch (err: any) {
+      errorMessage = err.message || "Gagal memuat modul tes.";
+    } finally {
+      isLoading = false;
+    }
+  }
+
   async function loadData(page: number = currentPage) {
+    if (activeTab === "MODUL") {
+      await loadModules();
+      return;
+    }
+
     currentPage = page;
     isLoading = true;
     errorMessage = null;
@@ -367,6 +405,143 @@
     }
   }
 
+  function openCreateModuleModal() {
+    newModKode = "";
+    newModNama = "";
+    newModJenisTes = "MANAJERIAL";
+    newModTargetLevel = 1;
+    newModDurasi = 60;
+    newModDeskripsi = "";
+    isCreateModuleModalOpen = true;
+  }
+
+  async function saveNewModule() {
+    if (!newModKode.trim() || !newModNama.trim()) return;
+    isSubmitting = true;
+    try {
+      const res = await ApiClient.post("/test-modules", {
+        kode: newModKode.trim(),
+        nama: newModNama.trim(),
+        jenis_tes: newModJenisTes,
+        target_level: newModJenisTes === "MANAJERIAL" ? Number(newModTargetLevel) : null,
+        durasi_menit_default: Number(newModDurasi),
+        deskripsi: newModDeskripsi.trim() || null,
+      });
+
+      if (res.success) {
+        successMessage = "Paket modul tes baru berhasil dibuat.";
+        isCreateModuleModalOpen = false;
+        await loadModules();
+      } else {
+        errorMessage = res.message || "Gagal membuat modul tes.";
+      }
+    } catch (err: any) {
+      errorMessage = err.message || "Gagal membuat modul tes.";
+    } finally {
+      isSubmitting = false;
+    }
+  }
+
+  async function handleDeleteModule(mod: TestModule) {
+    if (!confirm(`Hapus paket modul ${mod.kode} (${mod.nama})? Seluruh butir soal di bank soal tetap aman.`)) return;
+
+    try {
+      const res = await ApiClient.delete(`/test-modules/${mod.id}`);
+      if (res.success) {
+        successMessage = `Paket modul ${mod.kode} berhasil dihapus.`;
+        await loadModules();
+      } else {
+        errorMessage = res.message || "Gagal menghapus modul.";
+      }
+    } catch (err: any) {
+      errorMessage = err.message || "Gagal menghapus modul.";
+    }
+  }
+
+  async function openAssembleModal(mod: TestModule) {
+    activeAssembleModule = mod;
+    isAssembleModalOpen = true;
+    isLoadingModuleQuestions = true;
+    selectedQuestionsToAdd = [];
+
+    try {
+      // 1. Ambil soal yang sudah masuk ke modul ini
+      const qRes = await ApiClient.get<any[]>(`/test-modules/${mod.id}/questions`);
+      if (qRes.success && qRes.data) {
+        moduleQuestions = qRes.data;
+      }
+
+      // 2. Ambil bank soal yang cocok untuk ditambahkan
+      const params: Record<string, any> = {
+        limit: 100,
+        jenis_tes:
+          mod.jenis_tes === "MANAJERIAL_L1" || mod.jenis_tes === "MANAJERIAL_L2"
+            ? "MANAJERIAL"
+            : mod.jenis_tes,
+      };
+      if (mod.target_level) {
+        params.target_level = mod.target_level;
+      }
+
+      const poolRes = await ApiClient.get<Question[]>("/questions", params);
+      if (poolRes.success && poolRes.data) {
+        const assignedIds = new Set(moduleQuestions.map((q) => q.id));
+        availableBankQuestions = poolRes.data.filter((q) => !assignedIds.has(q.id));
+      }
+    } catch (err: any) {
+      errorMessage = err.message || "Gagal memuat butir soal modul.";
+    } finally {
+      isLoadingModuleQuestions = false;
+    }
+  }
+
+  function toggleQuestionSelection(id: number) {
+    if (selectedQuestionsToAdd.includes(id)) {
+      selectedQuestionsToAdd = selectedQuestionsToAdd.filter((item) => item !== id);
+    } else {
+      selectedQuestionsToAdd = [...selectedQuestionsToAdd, id];
+    }
+  }
+
+  async function addSelectedQuestionsToModule() {
+    if (!activeAssembleModule || selectedQuestionsToAdd.length === 0) return;
+    isSubmitting = true;
+    try {
+      const res = await ApiClient.post(
+        `/test-modules/${activeAssembleModule.id}/questions`,
+        {
+          question_ids: selectedQuestionsToAdd,
+        }
+      );
+      if (res.success) {
+        successMessage = `${selectedQuestionsToAdd.length} butir soal berhasil ditambahkan ke modul.`;
+        await openAssembleModal(activeAssembleModule);
+      } else {
+        errorMessage = res.message || "Gagal menambahkan butir soal ke modul.";
+      }
+    } catch (err: any) {
+      errorMessage = err.message || "Gagal menambahkan butir soal ke modul.";
+    } finally {
+      isSubmitting = false;
+    }
+  }
+
+  async function removeQuestionFromModule(qId: number) {
+    if (!activeAssembleModule) return;
+    try {
+      const res = await ApiClient.delete(
+        `/test-modules/${activeAssembleModule.id}/questions/${qId}`
+      );
+      if (res.success) {
+        await openAssembleModal(activeAssembleModule);
+      } else {
+        errorMessage = res.message || "Gagal melepas butir soal dari modul.";
+      }
+    } catch (err: any) {
+      errorMessage = err.message || "Gagal melepas butir soal dari modul.";
+    }
+  }
+
   onMount(() => {
     loadData();
   });
@@ -397,9 +572,17 @@
           <h3>Bank Soal &amp; Instrumen Asesmen ASN</h3>
           <p class="section-desc">Pusat Instrumen Uji Kompetensi Manajerial, Sosio Kultural, Potensi, dan Teknis</p>
         </div>
-        <Button variant="gold" size="md" onclick={openCreateModal}>
-          + Tambah Soal {activeTab === "MANAJERIAL" ? "Manajerial/Soskul" : activeTab === "POTENSI" ? "Potensi" : "Teknis"}
-        </Button>
+        <div>
+          {#if activeTab === "MODUL"}
+            <Button variant="gold" size="md" onclick={openCreateModuleModal}>
+              + Buat Paket Modul Baru
+            </Button>
+          {:else}
+            <Button variant="gold" size="md" onclick={openCreateModal}>
+              + Tambah Soal {activeTab === "MANAJERIAL" ? "Manajerial/Soskul" : activeTab === "POTENSI" ? "Potensi" : "Teknis"}
+            </Button>
+          {/if}
+        </div>
       </div>
     {/snippet}
 
@@ -440,82 +623,150 @@
         <span class="tab-icon">⚙️</span>
         <span>Kompetensi Teknis</span>
       </button>
+
+      <button
+        type="button"
+        role="tab"
+        class="tab-btn"
+        class:active={activeTab === "MODUL"}
+        aria-selected={activeTab === "MODUL"}
+        onclick={() => handleTabChange("MODUL")}
+      >
+        <span class="tab-icon">📦</span>
+        <span>Paket Modul Ujian</span>
+      </button>
     </div>
 
     <!-- Filter Bar Dynamic Per Tab -->
-    <div class="filter-bar">
-      {#if activeTab === "MANAJERIAL"}
-        <div class="filter-item">
-          <label for="comp-filter" class="filter-label">9 Dimensi PermenPANRB:</label>
-          <select id="comp-filter" bind:value={selectedCompetencyId} onchange={handleFilterChange} class="select-input">
-            <option value="">Semua Dimensi</option>
-            {#each competencies as c}
-              <option value={c.id}>{c.kode} - {c.nama}</option>
-            {/each}
-          </select>
-        </div>
+    {#if activeTab !== "MODUL"}
+      <div class="filter-bar">
+        {#if activeTab === "MANAJERIAL"}
+          <div class="filter-item">
+            <label for="comp-filter" class="filter-label">9 Dimensi PermenPANRB:</label>
+            <select id="comp-filter" bind:value={selectedCompetencyId} onchange={handleFilterChange} class="select-input">
+              <option value="">Semua Dimensi</option>
+              {#each competencies as c}
+                <option value={c.id}>{c.kode} - {c.nama}</option>
+              {/each}
+            </select>
+          </div>
 
-        <div class="filter-item">
-          <label for="level-filter" class="filter-label">Target Level (1-5):</label>
-          <select id="level-filter" bind:value={selectedTargetLevel} onchange={handleFilterChange} class="select-input">
-            <option value="">Semua Level (1-5)</option>
-            <option value="1">Level 1 - Mengingatkan, Mengajak</option>
-            <option value="2">Level 2 - Menerapkan, Memfasilitasi</option>
-            <option value="3">Level 3 - Menyesuaikan, Mengelola Tim</option>
-            <option value="4">Level 4 - Memimpin Perubahan</option>
-            <option value="5">Level 5 - Role Model Nasional</option>
-          </select>
-        </div>
-      {:else if activeTab === "POTENSI"}
-        <div class="filter-item">
-          <label for="potensi-tipe-filter" class="filter-label">Format Soal Potensi:</label>
-          <select id="potensi-tipe-filter" bind:value={selectedPotensiTipeSoal} onchange={handleFilterChange} class="select-input">
-            <option value="">Semua Format</option>
-            <option value="MULTIPLE_CHOICE">Pilihan Ganda (1 Kunci Benar)</option>
-            <option value="FORCED_CHOICE">Forced Choice (A vs B)</option>
-            <option value="LIKERT">Skala Likert Bertingkat</option>
-          </select>
-        </div>
+          <div class="filter-item">
+            <label for="level-filter" class="filter-label">Target Level (1-5):</label>
+            <select id="level-filter" bind:value={selectedTargetLevel} onchange={handleFilterChange} class="select-input">
+              <option value="">Semua Level (1-5)</option>
+              <option value="1">Level 1 - Mengingatkan, Mengajak</option>
+              <option value="2">Level 2 - Menerapkan, Memfasilitasi</option>
+              <option value="3">Level 3 - Menyesuaikan, Mengelola Tim</option>
+              <option value="4">Level 4 - Memimpin Perubahan</option>
+              <option value="5">Level 5 - Role Model Nasional</option>
+            </select>
+          </div>
+        {:else if activeTab === "POTENSI"}
+          <div class="filter-item">
+            <label for="potensi-tipe-filter" class="filter-label">Format Soal Potensi:</label>
+            <select id="potensi-tipe-filter" bind:value={selectedPotensiTipeSoal} onchange={handleFilterChange} class="select-input">
+              <option value="">Semua Format</option>
+              <option value="MULTIPLE_CHOICE">Pilihan Ganda (1 Kunci Benar)</option>
+              <option value="FORCED_CHOICE">Forced Choice (A vs B)</option>
+              <option value="LIKERT">Skala Likert Bertingkat</option>
+            </select>
+          </div>
 
-        <div class="filter-item">
-          <label for="potensi-kat-filter" class="filter-label">Sub-Kategori Potensi:</label>
+          <div class="filter-item">
+            <label for="potensi-kat-filter" class="filter-label">Sub-Kategori Potensi:</label>
+            <input
+              id="potensi-kat-filter"
+              type="text"
+              placeholder="Logika, Verbal, Gaya Kerja..."
+              bind:value={selectedKategoriPotensi}
+              oninput={handleFilterChange}
+              class="select-input"
+            />
+          </div>
+        {:else if activeTab === "TEKNIS"}
+          <div class="filter-item">
+            <label for="teknis-rumpun-filter" class="filter-label">Rumpun Jabatan Teknis:</label>
+            <input
+              id="teknis-rumpun-filter"
+              type="text"
+              placeholder="Teknologi Informasi, Keuangan..."
+              bind:value={selectedRumpunTeknis}
+              oninput={handleFilterChange}
+              class="select-input"
+            />
+          </div>
+        {/if}
+
+        <div class="filter-item search-item">
+          <label for="search-input" class="filter-label">Pencarian Teks Soal:</label>
           <input
-            id="potensi-kat-filter"
-            type="text"
-            placeholder="Logika, Verbal, Gaya Kerja..."
-            bind:value={selectedKategoriPotensi}
+            id="search-input"
+            type="search"
+            placeholder="Kata kunci kasus / pertanyaan..."
+            bind:value={searchQuery}
             oninput={handleFilterChange}
-            class="select-input"
+            class="search-input-field"
           />
         </div>
-      {:else if activeTab === "TEKNIS"}
-        <div class="filter-item">
-          <label for="teknis-rumpun-filter" class="filter-label">Rumpun Jabatan Teknis:</label>
-          <input
-            id="teknis-rumpun-filter"
-            type="text"
-            placeholder="Teknologi Informasi, Keuangan..."
-            bind:value={selectedRumpunTeknis}
-            oninput={handleFilterChange}
-            class="select-input"
-          />
+      </div>
+    {/if}
+
+    <!-- Content: Modul List vs Questions Stack -->
+    {#if activeTab === "MODUL"}
+      {#if isLoading}
+        <div class="loading-state">
+          <span class="spinner" aria-hidden="true"></span>
+          <span>Memuat paket modul tes...</span>
+        </div>
+      {:else if modules.length === 0}
+        <div class="empty-state">
+          <p>Belum ada paket modul tes yang dibuat.</p>
+          <Button variant="gold" size="sm" onclick={openCreateModuleModal}>
+            + Buat Paket Modul Sekarang
+          </Button>
+        </div>
+      {:else}
+        <div class="modules-grid">
+          {#each modules as mod}
+            <div class="module-card">
+              <div class="mod-header">
+                <span class="mod-code">{mod.kode}</span>
+                <div class="mod-badges">
+                  <Badge variant="info" size="sm">
+                    {mod.jenis_tes === "MANAJERIAL" || mod.jenis_tes === "MANAJERIAL_L1" || mod.jenis_tes === "MANAJERIAL_L2"
+                      ? "Manajerial & Soskul"
+                      : mod.jenis_tes === "POTENSI"
+                        ? "Potensi"
+                        : "Teknis"}
+                  </Badge>
+                  {#if mod.target_level}
+                    <Badge variant="gold" size="sm">Level {mod.target_level}</Badge>
+                  {/if}
+                </div>
+              </div>
+
+              <h4 class="mod-title">{mod.nama}</h4>
+              <p class="mod-desc">{mod.deskripsi || "Paket instrumen asesmen terstandarisasi."}</p>
+
+              <div class="mod-info-row">
+                <span class="mod-duration">⏱️ Durasi Default: <strong>{mod.durasi_menit_default} Menit</strong></span>
+              </div>
+
+              <div class="mod-actions">
+                <Button variant="gold" size="sm" onclick={() => openAssembleModal(mod)}>
+                  ⚙️ Rakit Butir Soal
+                </Button>
+                <Button variant="ghost" size="sm" onclick={() => handleDeleteModule(mod)} class="btn-delete">
+                  Hapus
+                </Button>
+              </div>
+            </div>
+          {/each}
         </div>
       {/if}
-
-      <div class="filter-item search-item">
-        <label for="search-input" class="filter-label">Pencarian Teks Soal:</label>
-        <input
-          id="search-input"
-          type="search"
-          placeholder="Kata kunci kasus / pertanyaan..."
-          bind:value={searchQuery}
-          oninput={handleFilterChange}
-          class="search-input-field"
-        />
-      </div>
-    </div>
-
-    <!-- Questions List Stack -->
+    {:else}
+      <!-- Questions List Stack -->
     {#if isLoading}
       <div class="loading-state">
         <span class="spinner" aria-hidden="true"></span>
@@ -697,6 +948,7 @@
         </div>
       {/if}
     {/if}
+  {/if}
   </Card>
 </div>
 
@@ -974,6 +1226,203 @@
     </Button>
     <Button variant="gold" onclick={handleUpdateQuestion} isLoading={isSubmitting}>
       {isSubmitting ? "Menyimpan..." : "Simpan Perubahan"}
+    </Button>
+  {/snippet}
+</Modal>
+
+<!-- Modal Buat Paket Modul Baru -->
+<Modal
+  bind:isOpen={isCreateModuleModalOpen}
+  title="Buat Paket Modul Tes Baru"
+  size="md"
+>
+  <form onsubmit={(e) => { e.preventDefault(); saveNewModule(); }} class="modal-form">
+    <div class="form-row">
+      <div class="form-group">
+        <label for="new-mod-kode" class="input-label">Kode Modul (Unik):</label>
+        <input
+          id="new-mod-kode"
+          type="text"
+          placeholder="Misal: MOD-MAN-L2, MOD-POT-01..."
+          bind:value={newModKode}
+          required
+          class="select-input full-width"
+        />
+      </div>
+
+      <div class="form-group">
+        <label for="new-mod-jenis" class="input-label">Jenis Tes:</label>
+        <select id="new-mod-jenis" bind:value={newModJenisTes} class="select-input full-width">
+          <option value="MANAJERIAL">Manajerial &amp; Sosial Kultural</option>
+          <option value="POTENSI">Tes Potensi</option>
+          <option value="TEKNIS">Kompetensi Teknis</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="new-mod-nama" class="input-label">Nama Paket Modul:</label>
+      <input
+        id="new-mod-nama"
+        type="text"
+        placeholder="Misal: Paket Soal Uji Teknis Pranata Komputer 2026..."
+        bind:value={newModNama}
+        required
+        class="select-input full-width"
+      />
+    </div>
+
+    <div class="form-row">
+      {#if newModJenisTes === "MANAJERIAL"}
+        <div class="form-group">
+          <label for="new-mod-level" class="input-label">Target Level (1-5):</label>
+          <select id="new-mod-level" bind:value={newModTargetLevel} class="select-input full-width">
+            <option value={1}>Level 1 - Pelaksana / Pengawas</option>
+            <option value={2}>Level 2 - Pengawas / Ahli Pertama</option>
+            <option value={3}>Level 3 - Administrator / Ahli Muda</option>
+            <option value={4}>Level 4 - JPT Pratama / Ahli Madya</option>
+            <option value={5}>Level 5 - JPT Madya / Ahli Utama</option>
+          </select>
+        </div>
+      {/if}
+
+      <div class="form-group">
+        <label for="new-mod-durasi" class="input-label">Durasi Default (Menit):</label>
+        <input
+          id="new-mod-durasi"
+          type="number"
+          min="5"
+          max="240"
+          bind:value={newModDurasi}
+          required
+          class="select-input full-width"
+        />
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="new-mod-desc" class="input-label">Deskripsi / Catatan Modul:</label>
+      <textarea
+        id="new-mod-desc"
+        rows="2"
+        placeholder="Keterangan cakupan instrumen pada paket modul ini..."
+        bind:value={newModDeskripsi}
+        class="textarea-input"
+      ></textarea>
+    </div>
+  </form>
+
+  {#snippet footer()}
+    <Button variant="secondary" onclick={() => (isCreateModuleModalOpen = false)} disabled={isSubmitting}>
+      Batal
+    </Button>
+    <Button variant="gold" onclick={saveNewModule} isLoading={isSubmitting}>
+      Simpan Paket Modul
+    </Button>
+  {/snippet}
+</Modal>
+
+<!-- Modal Rakit Butir Soal Modul -->
+<Modal
+  bind:isOpen={isAssembleModalOpen}
+  title={`⚙️ Rakit Butir Soal: ${activeAssembleModule?.kode || ""} — ${activeAssembleModule?.nama || ""}`}
+  size="lg"
+>
+  {#if isLoadingModuleQuestions}
+    <div class="loading-state">
+      <span class="spinner" aria-hidden="true"></span>
+      <span>Memuat butir soal modul...</span>
+    </div>
+  {:else}
+    <div class="assemble-container">
+      <!-- Sisi Kiri: Soal yang sudah ada dalam modul -->
+      <div class="assemble-section">
+        <div class="assemble-sec-header">
+          <h4>Butir Soal Dalam Modul ({moduleQuestions.length} Butir)</h4>
+          <span class="sec-badge">Tersusun Rapi</span>
+        </div>
+
+        {#if moduleQuestions.length === 0}
+          <div class="assemble-empty">
+            <p>Modul ini belum memiliki butir soal.</p>
+            <span class="hint-text">Pilih butir soal dari bank soal di sebelah kanan untuk merangkainya ke modul ini.</span>
+          </div>
+        {:else}
+          <div class="assemble-list">
+            {#each moduleQuestions as q, idx}
+              <div class="assemble-item">
+                <div class="assemble-item-info">
+                  <div class="assemble-item-top">
+                    <span class="badge-num">#{q.nomor_urut || idx + 1}</span>
+                    <strong class="item-code">{q.kode_soal || `ID: ${q.id}`}</strong>
+                    <Badge variant="default" size="sm">{q.tipe_soal || "SJT"}</Badge>
+                    {#if q.target_level}
+                      <Badge variant="gold" size="sm">Level {q.target_level}</Badge>
+                    {/if}
+                  </div>
+                  <p class="assemble-item-snippet">{q.skenario_kasus}</p>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onclick={() => removeQuestionFromModule(q.id)}
+                  class="btn-delete"
+                  title="Lepas soal dari modul ini"
+                >
+                  ✕ Lepas
+                </Button>
+              </div>
+            {/each}
+          </div>
+        {/if}
+      </div>
+
+      <!-- Sisi Kanan: Bank Soal yang Tersedia untuk Ditambahkan -->
+      <div class="assemble-section">
+        <div class="assemble-sec-header">
+          <h4>Pilih dari Bank Soal ({availableBankQuestions.length} Tersedia)</h4>
+          {#if selectedQuestionsToAdd.length > 0}
+            <Button variant="gold" size="sm" onclick={addSelectedQuestionsToModule} isLoading={isSubmitting}>
+              + Tambahkan ({selectedQuestionsToAdd.length}) Soal
+            </Button>
+          {/if}
+        </div>
+
+        {#if availableBankQuestions.length === 0}
+          <div class="assemble-empty">
+            <p>Seluruh butir soal yang sesuai di bank soal sudah dimasukkan ke modul ini.</p>
+          </div>
+        {:else}
+          <div class="assemble-list available-list">
+            {#each availableBankQuestions as q}
+              <label class="assemble-item selectable" class:selected={selectedQuestionsToAdd.includes(q.id)}>
+                <input
+                  type="checkbox"
+                  checked={selectedQuestionsToAdd.includes(q.id)}
+                  onchange={() => toggleQuestionSelection(q.id)}
+                  class="checkbox-input"
+                />
+                <div class="assemble-item-info">
+                  <div class="assemble-item-top">
+                    <strong class="item-code">{q.kode_soal || `ID: ${q.id}`}</strong>
+                    <Badge variant="default" size="sm">{q.tipe_soal || "SJT"}</Badge>
+                    {#if q.target_level}
+                      <Badge variant="gold" size="sm">Level {q.target_level}</Badge>
+                    {/if}
+                  </div>
+                  <p class="assemble-item-snippet">{q.skenario_kasus || q.kasus}</p>
+                </div>
+              </label>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    </div>
+  {/if}
+
+  {#snippet footer()}
+    <Button variant="secondary" onclick={() => (isAssembleModalOpen = false)}>
+      Tutup
     </Button>
   {/snippet}
 </Modal>
@@ -1460,6 +1909,216 @@
   .page-nav-btn:disabled, .page-num-btn:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+  }
+
+  /* Module Grid & Assembler Styles */
+  .modules-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: var(--space-4);
+  }
+
+  .module-card {
+    padding: var(--space-4);
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg-surface);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    transition: all var(--transition-fast);
+  }
+
+  .module-card:hover {
+    border-color: var(--color-brand-accent-light);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .mod-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .mod-code {
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-bold);
+    color: var(--color-brand-primary);
+    background-color: var(--color-bg-subtle);
+    padding: 2px 8px;
+    border-radius: var(--radius-sm);
+  }
+
+  .mod-badges {
+    display: flex;
+    gap: 4px;
+  }
+
+  .mod-title {
+    font-size: var(--font-size-base);
+    font-weight: var(--font-weight-bold);
+    color: var(--color-text-main);
+    margin: 0;
+  }
+
+  .mod-desc {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+    line-height: 1.5;
+    margin: 0;
+    flex: 1;
+  }
+
+  .mod-info-row {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-main);
+    padding: var(--space-2) 0;
+    border-top: 1px dashed var(--color-border-default);
+  }
+
+  .mod-actions {
+    display: flex;
+    gap: var(--space-2);
+    justify-content: flex-end;
+  }
+
+  /* Assembler Container Styles */
+  .assemble-container {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-4);
+    min-height: 480px;
+    max-height: 70vh;
+  }
+
+  .assemble-section {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg-surface);
+    overflow: hidden;
+  }
+
+  .assemble-sec-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-3) var(--space-4);
+    background-color: var(--color-bg-subtle);
+    border-bottom: 1px solid var(--color-border-default);
+  }
+
+  .assemble-sec-header h4 {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .sec-badge {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+  }
+
+  .assemble-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    overflow-y: auto;
+    flex: 1;
+  }
+
+  .assemble-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-bg-surface);
+    transition: all var(--transition-fast);
+  }
+
+  .assemble-item.selectable {
+    cursor: pointer;
+  }
+
+  .assemble-item.selectable:hover {
+    border-color: var(--color-brand-primary);
+    background-color: var(--color-bg-subtle);
+  }
+
+  .assemble-item.selected {
+    border-color: var(--color-brand-accent);
+    background-color: rgba(234, 179, 8, 0.05);
+  }
+
+  .checkbox-input {
+    margin-top: 4px;
+    width: 16px;
+    height: 16px;
+  }
+
+  .assemble-item-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1;
+  }
+
+  .assemble-item-top {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+  }
+
+  .badge-num {
+    font-weight: var(--font-weight-bold);
+    font-size: var(--font-size-xs);
+    color: var(--color-brand-primary);
+  }
+
+  .item-code {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-main);
+  }
+
+  .assemble-item-snippet {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+    margin: 0;
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .assemble-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-8);
+    text-align: center;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+  }
+
+  .hint-text {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-subtle);
+    margin-top: var(--space-2);
+  }
+
+  @media (max-width: 768px) {
+    .assemble-container {
+      grid-template-columns: 1fr;
+    }
   }
 
   @media (max-width: 768px) {
