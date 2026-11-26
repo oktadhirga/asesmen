@@ -655,11 +655,11 @@
             <label for="level-filter" class="filter-label">Target Level (1-5):</label>
             <select id="level-filter" bind:value={selectedTargetLevel} onchange={handleFilterChange} class="select-input">
               <option value="">Semua Level (1-5)</option>
-              <option value="1">Level 1 - Mengingatkan, Mengajak</option>
-              <option value="2">Level 2 - Menerapkan, Memfasilitasi</option>
-              <option value="3">Level 3 - Menyesuaikan, Mengelola Tim</option>
-              <option value="4">Level 4 - Memimpin Perubahan</option>
-              <option value="5">Level 5 - Role Model Nasional</option>
+              <option value="1">Level 1</option>
+              <option value="2">Level 2</option>
+              <option value="3">Level 3</option>
+              <option value="4">Level 4</option>
+              <option value="5">Level 5</option>
             </select>
           </div>
         {:else if activeTab === "POTENSI"}
@@ -973,11 +973,11 @@
         <div class="form-group">
           <label for="modal-create-target" class="input-label">Target Level (1-5):</label>
           <select id="modal-create-target" bind:value={createTargetLevel} class="select-input full-width">
-            <option value={1}>Level 1 - Mengingatkan, mengajak (Paham dasar)</option>
-            <option value={2}>Level 2 - Menerapkan, memfasilitasi (Operasional)</option>
-            <option value={3}>Level 3 - Menyesuaikan, mengelola tim (Taktis/Menengah)</option>
-            <option value={4}>Level 4 - Memimpin perubahan (Strategis)</option>
-            <option value={5}>Level 5 - Role model nasional (Inovator)</option>
+            <option value={1}>Level 1</option>
+            <option value={2}>Level 2</option>
+            <option value={3}>Level 3</option>
+            <option value={4}>Level 4</option>
+            <option value={5}>Level 5</option>
           </select>
         </div>
       </div>
@@ -1127,11 +1127,11 @@
         <div class="form-group">
           <label for="edit-modal-target" class="input-label">Target Level (1-5):</label>
           <select id="edit-modal-target" bind:value={editTargetLevel} class="select-input full-width">
-            <option value={1}>Level 1 - Mengingatkan, mengajak (Paham dasar)</option>
-            <option value={2}>Level 2 - Menerapkan, memfasilitasi (Operasional)</option>
-            <option value={3}>Level 3 - Menyesuaikan, mengelola tim (Taktis/Menengah)</option>
-            <option value={4}>Level 4 - Memimpin perubahan (Strategis)</option>
-            <option value={5}>Level 5 - Role model nasional (Inovator)</option>
+            <option value={1}>Level 1</option>
+            <option value={2}>Level 2</option>
+            <option value={3}>Level 3</option>
+            <option value={4}>Level 4</option>
+            <option value={5}>Level 5</option>
           </select>
         </div>
       </div>
@@ -1277,11 +1277,11 @@
         <div class="form-group">
           <label for="new-mod-level" class="input-label">Target Level (1-5):</label>
           <select id="new-mod-level" bind:value={newModTargetLevel} class="select-input full-width">
-            <option value={1}>Level 1 - Pelaksana / Pengawas</option>
-            <option value={2}>Level 2 - Pengawas / Ahli Pertama</option>
-            <option value={3}>Level 3 - Administrator / Ahli Muda</option>
-            <option value={4}>Level 4 - JPT Pratama / Ahli Madya</option>
-            <option value={5}>Level 5 - JPT Madya / Ahli Utama</option>
+            <option value={1}>Level 1</option>
+            <option value={2}>Level 2</option>
+            <option value={3}>Level 3</option>
+            <option value={4}>Level 4</option>
+            <option value={5}>Level 5</option>
           </select>
         </div>
       {/if}
