@@ -507,13 +507,11 @@
                             title={JENIS_TES_LABELS[st.jenis_tes] ||
                               st.jenis_tes}
                           >
-                            {st.urutan}. {st.jenis_tes === "MANAJERIAL_L1"
-                              ? "Manajerial L1"
-                              : st.jenis_tes === "MANAJERIAL_L2"
-                                ? "Manajerial L2"
-                                : st.jenis_tes === "POTENSI"
-                                  ? "Potensi"
-                                  : "Teknis"} ({st.durasi_menit}m)
+                            {st.urutan}. {st.jenis_tes === "MANAJERIAL"
+                              ? "Manajerial & Soskul"
+                              : st.jenis_tes === "POTENSI"
+                                ? "Potensi"
+                                : "Teknis"} ({st.durasi_menit}m)
                           </span>
                         {/each}
                       </div>
@@ -700,12 +698,7 @@
       <div class="sub-tests-list">
         {#each newSubTests as st, idx}
           {@const availableModules = testModules.filter(
-            (m) =>
-              m.jenis_tes === st.jenis_tes ||
-              (st.jenis_tes === "MANAJERIAL" &&
-                (m.jenis_tes === "MANAJERIAL" ||
-                  m.jenis_tes === "MANAJERIAL_L1" ||
-                  m.jenis_tes === "MANAJERIAL_L2")),
+            (m) => m.jenis_tes === st.jenis_tes,
           )}
           <div class="sub-test-item {st.selected ? 'selected' : ''}">
             <div class="sub-test-check">

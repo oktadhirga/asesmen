@@ -19,8 +19,7 @@ export type TujuanAsesmen =
   | "SELEKSI_MUTASI_ANTAR_INSTANSI";
 
 export type JenisTes =
-  | "MANAJERIAL_L1"
-  | "MANAJERIAL_L2"
+  | "MANAJERIAL"
   | "POTENSI"
   | "TEKNIS";
 

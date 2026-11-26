@@ -146,8 +146,6 @@ export const testModules = mysqlTable("test_modules", {
     "MANAJERIAL",
     "POTENSI",
     "TEKNIS",
-    "MANAJERIAL_L1",
-    "MANAJERIAL_L2",
   ]).notNull(),
   target_level: int("target_level"), // 1 - 5 untuk Manajerial
   deskripsi: text("deskripsi"),
@@ -166,8 +164,6 @@ export const questions = mysqlTable(
       "MANAJERIAL",
       "POTENSI",
       "TEKNIS",
-      "MANAJERIAL_L1",
-      "MANAJERIAL_L2",
     ])
       .default("MANAJERIAL")
       .notNull(),
@@ -265,8 +261,6 @@ export const sessionSubTests = mysqlTable(
       "MANAJERIAL",
       "POTENSI",
       "TEKNIS",
-      "MANAJERIAL_L1",
-      "MANAJERIAL_L2",
     ]).notNull(),
     urutan: int("urutan").default(1).notNull(),
     durasi_menit: int("durasi_menit").default(60).notNull(),

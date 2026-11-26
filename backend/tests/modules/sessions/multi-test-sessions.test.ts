@@ -181,7 +181,7 @@ describe("TDD Fitur Tujuan Asesmen & Multi-Tes Modular (Tahap Red)", () => {
             urutan: 1,
           },
           {
-            jenis_tes: "MANAJERIAL_L2",
+            jenis_tes: "MANAJERIAL",
             durasi_menit: 60,
             urutan: 2,
           },

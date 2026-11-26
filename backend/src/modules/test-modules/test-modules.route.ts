@@ -94,8 +94,6 @@ export const testModulesRoute = new Elysia()
               t.Literal("MANAJERIAL"),
               t.Literal("POTENSI"),
               t.Literal("TEKNIS"),
-              t.Literal("MANAJERIAL_L1"),
-              t.Literal("MANAJERIAL_L2"),
             ]),
             target_level: t.Optional(t.Nullable(t.Number())),
             deskripsi: t.Optional(t.Nullable(t.String())),
@@ -152,8 +150,6 @@ export const testModulesRoute = new Elysia()
                 t.Literal("MANAJERIAL"),
                 t.Literal("POTENSI"),
                 t.Literal("TEKNIS"),
-                t.Literal("MANAJERIAL_L1"),
-                t.Literal("MANAJERIAL_L2"),
               ])
             ),
             target_level: t.Optional(t.Nullable(t.Number())),

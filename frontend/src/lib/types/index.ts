@@ -29,16 +29,12 @@ export const TUJUAN_ASESMEN_LABELS: Record<string, string> = {
 export type JenisTes =
   | "MANAJERIAL"
   | "POTENSI"
-  | "TEKNIS"
-  | "MANAJERIAL_L1"
-  | "MANAJERIAL_L2";
+  | "TEKNIS";
 
 export const JENIS_TES_LABELS: Record<JenisTes, string> = {
   MANAJERIAL: "Kompetensi Manajerial & Sosial Kultural",
   POTENSI: "Tes Potensi",
   TEKNIS: "Kompetensi Teknis",
-  MANAJERIAL_L1: "Kompetensi Manajerial dan Sosial Kultural Level 1",
-  MANAJERIAL_L2: "Kompetensi Manajerial dan Sosial Kultural Level 2",
 };
 
 export interface TestModule {

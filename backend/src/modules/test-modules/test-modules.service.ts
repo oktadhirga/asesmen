@@ -5,7 +5,7 @@ import { eq, and, sql, SQL, asc } from "drizzle-orm";
 export interface CreateTestModuleData {
   kode: string;
   nama: string;
-  jenis_tes: "MANAJERIAL" | "POTENSI" | "TEKNIS" | "MANAJERIAL_L1" | "MANAJERIAL_L2";
+  jenis_tes: "MANAJERIAL" | "POTENSI" | "TEKNIS";
   target_level?: number | null;
   deskripsi?: string | null;
   durasi_menit_default?: number;
@@ -13,7 +13,7 @@ export interface CreateTestModuleData {
 
 export interface UpdateTestModuleData {
   nama?: string;
-  jenis_tes?: "MANAJERIAL" | "POTENSI" | "TEKNIS" | "MANAJERIAL_L1" | "MANAJERIAL_L2";
+  jenis_tes?: "MANAJERIAL" | "POTENSI" | "TEKNIS";
   target_level?: number | null;
   deskripsi?: string | null;
   durasi_menit_default?: number;

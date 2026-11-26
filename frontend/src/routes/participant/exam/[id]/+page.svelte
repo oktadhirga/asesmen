@@ -422,9 +422,7 @@
         <span class="exam-tag">
           {#if activeSubTest}
             SUB-TES {activeSubTest.urutan}: {activeSubTest.jenis_tes ===
-              "MANAJERIAL" ||
-            activeSubTest.jenis_tes === "MANAJERIAL_L1" ||
-            activeSubTest.jenis_tes === "MANAJERIAL_L2"
+              "MANAJERIAL"
               ? "MANAJERIAL & SOSKUL"
               : activeSubTest.jenis_tes === "POTENSI"
                 ? "POTENSI ASN"
@@ -527,9 +525,7 @@
             </span>
             <div class="step-meta">
               <span class="step-title">
-                Sub-Tes {st.urutan}: {st.jenis_tes === "MANAJERIAL" ||
-                st.jenis_tes === "MANAJERIAL_L1" ||
-                st.jenis_tes === "MANAJERIAL_L2"
+                Sub-Tes {st.urutan}: {st.jenis_tes === "MANAJERIAL"
                   ? "Manajerial & Soskul"
                   : st.jenis_tes === "POTENSI"
                     ? "Tes Potensi"
@@ -832,9 +828,7 @@
       <p class="submit-confirm-text">
         Anda akan mengumpulkan lembar jawaban untuk <strong
           >Sub-Tes {activeSubTest?.urutan || 1}: {activeSubTest?.jenis_tes ===
-            "MANAJERIAL" ||
-          activeSubTest?.jenis_tes === "MANAJERIAL_L1" ||
-          activeSubTest?.jenis_tes === "MANAJERIAL_L2"
+            "MANAJERIAL"
             ? "Kompetensi Manajerial & Soskul"
             : activeSubTest?.jenis_tes === "POTENSI"
               ? "Tes Potensi"

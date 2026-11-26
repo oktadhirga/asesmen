@@ -457,7 +457,7 @@
     editingModule = mod;
     editModKode = mod.kode;
     editModNama = mod.nama;
-    editModJenisTes = (mod.jenis_tes === "MANAJERIAL_L1" || mod.jenis_tes === "MANAJERIAL_L2" ? "MANAJERIAL" : mod.jenis_tes) as JenisTes;
+    editModJenisTes = mod.jenis_tes;
     editModTargetLevel = mod.target_level || 1;
     editModDurasi = mod.durasi_menit_default || 60;
     editModDeskripsi = mod.deskripsi || "";
@@ -522,10 +522,7 @@
       // 2. Ambil bank soal yang cocok untuk ditambahkan
       const params: Record<string, any> = {
         limit: 100,
-        jenis_tes:
-          mod.jenis_tes === "MANAJERIAL_L1" || mod.jenis_tes === "MANAJERIAL_L2"
-            ? "MANAJERIAL"
-            : mod.jenis_tes,
+        jenis_tes: mod.jenis_tes,
       };
       if (mod.target_level) {
         params.target_level = mod.target_level;
@@ -782,7 +779,7 @@
                 <span class="mod-code">{mod.kode}</span>
                 <div class="mod-badges">
                   <Badge variant="info" size="sm">
-                    {mod.jenis_tes === "MANAJERIAL" || mod.jenis_tes === "MANAJERIAL_L1" || mod.jenis_tes === "MANAJERIAL_L2"
+                    {mod.jenis_tes === "MANAJERIAL"
                       ? "Manajerial & Soskul"
                       : mod.jenis_tes === "POTENSI"
                         ? "Potensi"
@@ -838,7 +835,7 @@
               <div class="q-meta">
                 <span class="q-number">#{(currentPage - 1) * pageSize + index + 1} (ID: {q.id})</span>
 
-                {#if q.jenis_tes === "MANAJERIAL" || q.jenis_tes === "MANAJERIAL_L1" || q.jenis_tes === "MANAJERIAL_L2"}
+                {#if q.jenis_tes === "MANAJERIAL"}
                   <Badge variant="info" size="sm">
                     Manajerial &amp; Soskul
                   </Badge>
@@ -1164,7 +1161,7 @@
   size="lg"
 >
   <form onsubmit={(e) => { e.preventDefault(); handleUpdateQuestion(); }} class="modal-form">
-    {#if editJenisTes === "MANAJERIAL" || editJenisTes === "MANAJERIAL_L1" || editJenisTes === "MANAJERIAL_L2"}
+    {#if editJenisTes === "MANAJERIAL"}
       <div class="form-row">
         <div class="form-group">
           <label for="edit-modal-comp" class="input-label">Dimensi Kompetensi PermenPANRB 38/2017:</label>

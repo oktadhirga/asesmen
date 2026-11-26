@@ -12,7 +12,7 @@ export interface QuestionOptionInput {
 export interface CreateQuestionData {
   test_module_id?: number | null;
   competency_id?: number | null;
-  jenis_tes?: "MANAJERIAL" | "POTENSI" | "TEKNIS" | "MANAJERIAL_L1" | "MANAJERIAL_L2";
+  jenis_tes?: "MANAJERIAL" | "POTENSI" | "TEKNIS";
   tipe_soal?: "SJT" | "MULTIPLE_CHOICE" | "LIKERT" | "FORCED_CHOICE";
   kategori_potensi?: string | null;
   rumpun_teknis?: string | null;
@@ -25,7 +25,7 @@ export interface CreateQuestionData {
 export interface UpdateQuestionData {
   test_module_id?: number | null;
   competency_id?: number | null;
-  jenis_tes?: "MANAJERIAL" | "POTENSI" | "TEKNIS" | "MANAJERIAL_L1" | "MANAJERIAL_L2";
+  jenis_tes?: "MANAJERIAL" | "POTENSI" | "TEKNIS";
   tipe_soal?: "SJT" | "MULTIPLE_CHOICE" | "LIKERT" | "FORCED_CHOICE";
   kategori_potensi?: string | null;
   rumpun_teknis?: string | null;
@@ -126,17 +126,7 @@ export class QuestionsService {
     }
 
     if (params.jenis_tes) {
-      if (params.jenis_tes === "MANAJERIAL") {
-        conditions.push(
-          inArray(questions.jenis_tes, [
-            "MANAJERIAL",
-            "MANAJERIAL_L1",
-            "MANAJERIAL_L2",
-          ] as any)
-        );
-      } else {
-        conditions.push(eq(questions.jenis_tes, params.jenis_tes as any));
-      }
+      conditions.push(eq(questions.jenis_tes, params.jenis_tes as any));
     }
 
     if (params.tipe_soal) {
@@ -296,15 +286,8 @@ export class QuestionsService {
     const tipeSoal = data.tipe_soal || "SJT";
     this.validateOptions(data.options, tipeSoal);
 
-    let jenisTes = data.jenis_tes || "MANAJERIAL";
-    let targetLevel = data.target_level || 1;
-
-    // Sinkronisasi kompatibilitas jika MANAJERIAL_L1 atau MANAJERIAL_L2
-    if (jenisTes === "MANAJERIAL_L1") {
-      targetLevel = 1;
-    } else if (jenisTes === "MANAJERIAL_L2") {
-      targetLevel = 2;
-    }
+    const jenisTes = data.jenis_tes || "MANAJERIAL";
+    const targetLevel = data.target_level || 1;
 
     const [insertResult] = await db.insert(questions).values({
       test_module_id: data.test_module_id || null,
@@ -361,13 +344,6 @@ export class QuestionsService {
       updatePayload.skenario_kasus = data.skenario_kasus.trim();
     if (data.target_level !== undefined)
       updatePayload.target_level = data.target_level;
-
-    // Sinkronisasi kompatibilitas jika MANAJERIAL_L1 atau MANAJERIAL_L2
-    if (updatePayload.jenis_tes === "MANAJERIAL_L1") {
-      updatePayload.target_level = 1;
-    } else if (updatePayload.jenis_tes === "MANAJERIAL_L2") {
-      updatePayload.target_level = 2;
-    }
 
     if (Object.keys(updatePayload).length > 0) {
       await db.update(questions).set(updatePayload).where(eq(questions.id, id));

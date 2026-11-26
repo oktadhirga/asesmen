@@ -111,7 +111,7 @@ async function runMigration() {
         id int AUTO_INCREMENT PRIMARY KEY,
         kode varchar(50) NOT NULL UNIQUE,
         nama varchar(255) NOT NULL,
-        jenis_tes ENUM('MANAJERIAL', 'POTENSI', 'TEKNIS', 'MANAJERIAL_L1', 'MANAJERIAL_L2') NOT NULL,
+        jenis_tes ENUM('MANAJERIAL', 'POTENSI', 'TEKNIS') NOT NULL,
         target_level int NULL,
         deskripsi text NULL,
         durasi_menit_default int NOT NULL DEFAULT 60,
@@ -127,7 +127,7 @@ async function runMigration() {
     }
     await conn.query(`
       ALTER TABLE test_modules
-      MODIFY COLUMN jenis_tes ENUM('MANAJERIAL', 'POTENSI', 'TEKNIS', 'MANAJERIAL_L1', 'MANAJERIAL_L2') NOT NULL
+      MODIFY COLUMN jenis_tes ENUM('MANAJERIAL', 'POTENSI', 'TEKNIS') NOT NULL
     `);
 
     console.log("Membuat tabel session_sub_tests...");
@@ -136,7 +136,7 @@ async function runMigration() {
         id int AUTO_INCREMENT PRIMARY KEY,
         session_id int NOT NULL,
         test_module_id int NULL,
-        jenis_tes ENUM('MANAJERIAL', 'POTENSI', 'TEKNIS', 'MANAJERIAL_L1', 'MANAJERIAL_L2') NOT NULL,
+        jenis_tes ENUM('MANAJERIAL', 'POTENSI', 'TEKNIS') NOT NULL,
         urutan int NOT NULL DEFAULT 1,
         durasi_menit int NOT NULL DEFAULT 60,
         created_at timestamp DEFAULT CURRENT_TIMESTAMP,
@@ -146,7 +146,7 @@ async function runMigration() {
     `);
     await conn.query(`
       ALTER TABLE session_sub_tests
-      MODIFY COLUMN jenis_tes ENUM('MANAJERIAL', 'POTENSI', 'TEKNIS', 'MANAJERIAL_L1', 'MANAJERIAL_L2') NOT NULL
+      MODIFY COLUMN jenis_tes ENUM('MANAJERIAL', 'POTENSI', 'TEKNIS') NOT NULL
     `);
 
     console.log("Membuat tabel participant_sub_tests...");
@@ -197,13 +197,13 @@ async function runMigration() {
       console.log("Menambahkan kolom jenis_tes ke questions...");
       await conn.query(`
         ALTER TABLE questions
-        ADD COLUMN jenis_tes ENUM('MANAJERIAL', 'POTENSI', 'TEKNIS', 'MANAJERIAL_L1', 'MANAJERIAL_L2') NOT NULL DEFAULT 'MANAJERIAL'
+        ADD COLUMN jenis_tes ENUM('MANAJERIAL', 'POTENSI', 'TEKNIS') NOT NULL DEFAULT 'MANAJERIAL'
       `);
     } else {
       console.log("Memperbarui enum jenis_tes di questions...");
       await conn.query(`
         ALTER TABLE questions
-        MODIFY COLUMN jenis_tes ENUM('MANAJERIAL', 'POTENSI', 'TEKNIS', 'MANAJERIAL_L1', 'MANAJERIAL_L2') NOT NULL DEFAULT 'MANAJERIAL'
+        MODIFY COLUMN jenis_tes ENUM('MANAJERIAL', 'POTENSI', 'TEKNIS') NOT NULL DEFAULT 'MANAJERIAL'
       `);
     }
 
