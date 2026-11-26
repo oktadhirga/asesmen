@@ -152,7 +152,7 @@
 </script>
 
 <svelte:head>
-  <title>Laporan Hasil Asesmen SJT — PENTA+ Trenggalek</title>
+  <title>Laporan Hasil Asesmen ASN — PENTA+ Trenggalek</title>
 </svelte:head>
 
 <div class="report-page-container">

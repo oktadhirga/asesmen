@@ -25,6 +25,10 @@
     kode_soal: string;
     skenario_kasus: string;
     target_level: number;
+    jenis_tes?: string;
+    tipe_soal?: string;
+    kategori_potensi?: string | null;
+    rumpun_teknis?: string | null;
     options: QuestionOption[];
     jawaban_peserta: {
       selected_option_id: number | null;
@@ -395,7 +399,7 @@
 </script>
 
 <svelte:head>
-  <title>Ruang Ujian SJT — PENTA+ Trenggalek</title>
+  <title>Ruang Ujian Asesmen CAT — PENTA+ Trenggalek</title>
 </svelte:head>
 
 <div class="exam-room-wrapper">
@@ -538,7 +542,7 @@
   {#if isLoading}
     <div class="loading-screen card-modern">
       <span class="spinner-large" aria-hidden="true"></span>
-      <p>Menyiapkan lembar soal Situational Judgment Test (SJT)...</p>
+      <p>Menyiapkan lembar butir soal ujian...</p>
     </div>
   {:else if questions.length === 0}
     <div class="empty-screen card-modern">
@@ -548,7 +552,7 @@
   {:else if currentQuestion}
     <!-- Layout 2 Kolom: Kiri Soal, Kanan Palet Nomor -->
     <div class="exam-main-grid">
-      <!-- Area Soal SJT -->
+      <!-- Area Soal Ujian -->
       <div class="question-column">
         <Card class="question-card">
           {#snippet header()}
@@ -558,9 +562,11 @@
                   Soal No. {currentQuestion.nomor_urut} dari {questions.length}
                 </span>
                 <span class="q-code">{currentQuestion.kode_soal}</span>
-                <Badge variant="default" size="sm">
-                  Target Level {currentQuestion.target_level}
-                </Badge>
+                {#if currentQuestion.target_level}
+                  <Badge variant="default" size="sm">
+                    Target Level {currentQuestion.target_level}
+                  </Badge>
+                {/if}
               </div>
 
               <!-- Autosave Status Indicator -->
@@ -578,18 +584,34 @@
             </div>
           {/snippet}
 
-          <!-- Skenario Kasus SJT -->
+          <!-- Skenario Kasus / Pertanyaan -->
           <div class="scenario-box">
-            <h4 class="scenario-label">Deskripsi Skenario Situasi Kerja:</h4>
+            <h4 class="scenario-label">
+              {#if currentQuestion.tipe_soal === "SJT"}
+                Deskripsi Skenario Situasi Kerja:
+              {:else if currentQuestion.tipe_soal === "FORCED_CHOICE"}
+                Pilihan Karakteristik / Gaya Kerja:
+              {:else if currentQuestion.tipe_soal === "LIKERT"}
+                Pernyataan Penilaian Diri:
+              {:else}
+                Studi Kasus / Pertanyaan Ujian:
+              {/if}
+            </h4>
             <p class="scenario-text">
               {currentQuestion.skenario_kasus}
             </p>
           </div>
 
-          <!-- Opsi Jawaban Respon A, B, C, D -->
-          <div class="options-container" role="radiogroup" aria-label="Pilihan respon perilaku">
+          <!-- Opsi Jawaban Respon / Pilihan -->
+          <div class="options-container" role="radiogroup" aria-label="Pilihan respon atau jawaban">
             <h4 class="options-label">
-              Pilihlah respon perilaku yang menurut Anda paling tepat dan efektif:
+              {#if currentQuestion.tipe_soal === "SJT"}
+                Pilihlah respon perilaku yang menurut Anda paling tepat dan efektif:
+              {:else if currentQuestion.tipe_soal === "FORCED_CHOICE"}
+                Pilihlah pernyataan yang paling mencerminkan diri Anda:
+              {:else}
+                Pilihlah jawaban yang paling tepat:
+              {/if}
             </h4>
 
             <div class="options-list">

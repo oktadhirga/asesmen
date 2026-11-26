@@ -129,9 +129,9 @@
         Selamat Datang, {formatNamaGelar(auth.user) || "Pegawai ASN"}
       </h1>
       <p class="banner-desc">
-        Aplikasi PENTA+ memfasilitasi penilaian kompetensi manajerial dan sosial
-        kultural berdasarkan <strong>PermenPANRB No. 38 Tahun 2017</strong>
-        dengan metode <em>Situational Judgment Test (SJT)</em>.
+        Aplikasi PENTA+ memfasilitasi evaluasi komprehensif Aparatur Sipil Negara:
+        <strong>Kompetensi Manajerial &amp; Sosial Kultural (PermenPANRB No. 38 Tahun 2017)</strong>,
+        <strong>Tes Potensi ASN</strong>, dan <strong>Kompetensi Teknis Jabatan</strong>.
       </p>
     </div>
     {#if auth.user}
@@ -181,10 +181,10 @@
     <div class="rule-item">
       <div class="rule-num">1</div>
       <div class="rule-body">
-        <strong>Format Situational Judgment Test (SJT)</strong>
+        <strong>Multi Sub-Tes Terstruktur</strong>
         <p>
-          Anda akan dihadapkan pada skenario studi kasus birokrasi pemerintahan nyata. 
-          Pilihlah respon perilaku yang paling efektif mencerminkan tindakan Anda sebagai ASN profesional.
+          Ujian dapat terdiri dari beberapa sub-tes berurutan (Manajerial &amp; Soskul, Potensi, dan/atau Teknis). 
+          Pilihlah respon atau jawaban yang paling tepat sesuai instruksi pada setiap sub-tes.
         </p>
       </div>
     </div>

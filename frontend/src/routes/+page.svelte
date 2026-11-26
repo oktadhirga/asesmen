@@ -38,8 +38,33 @@
     </h1>
 
     <p class="hero-subtitle">
-      Platform asesmen berbasis <strong>Situational Judgment Test (SJT)</strong> terstandarisasi PermenPANRB No. 38 Tahun 2017 untuk pemetaan profil 8 dimensi Manajerial dan 1 Sosio Kultural Aparatur Sipil Negara di lingkungan <strong>Pemerintah Kabupaten Trenggalek</strong>.
+      Platform Computer Assisted Test (CAT) terpadu untuk evaluasi menyeluruh Aparatur Sipil Negara: <strong>Kompetensi Manajerial &amp; Sosial Kultural</strong> (PermenPANRB No. 38 Tahun 2017), <strong>Tes Potensi ASN</strong>, dan <strong>Kompetensi Teknis Jabatan</strong> di lingkungan <strong>Pemerintah Kabupaten Trenggalek</strong>.
     </p>
+
+    <!-- Pill Instrument Badges -->
+    <div class="hero-instruments-bar">
+      <div class="instrument-pill">
+        <span class="pill-icon">🏛️</span>
+        <div class="pill-text">
+          <strong>Manajerial &amp; Soskul</strong>
+          <span>SJT 9 Dimensi (Level 1–5)</span>
+        </div>
+      </div>
+      <div class="instrument-pill">
+        <span class="pill-icon">🧠</span>
+        <div class="pill-text">
+          <strong>Tes Potensi ASN</strong>
+          <span>Nalar &amp; Gaya Kerja (Stanine 1–9)</span>
+        </div>
+      </div>
+      <div class="instrument-pill">
+        <span class="pill-icon">⚙️</span>
+        <div class="pill-text">
+          <strong>Kompetensi Teknis</strong>
+          <span>Rumpun Jabatan &amp; Kedinasan</span>
+        </div>
+      </div>
+    </div>
 
     <div class="hero-cta-group">
       <Button variant="gold" size="lg" onclick={() => (window.location.href = "/login")}>
@@ -91,11 +116,11 @@
 
       <div class="features-list">
         <div class="feature-item">
-          <div class="feature-icon">🎯</div>
+          <div class="feature-icon">🏛️</div>
           <div class="feature-content">
-            <h4>Standar Kompetensi PermenPANRB 38/2017</h4>
+            <h4>Multi-Instrumen Asesmen Terintegrasi</h4>
             <p>
-              Mengukur 8 dimensi Manajerial dan 1 Sosio Kultural dengan penilaian Situational Judgment Test (SJT) dan pemetaan Jenjang Jabatan ASN.
+              Mengakomodir 3 pilar instrumen evaluasi dalam satu sesi: SJT Manajerial &amp; Soskul 9 Dimensi (Level 1–5), Tes Potensi (Pilihan Ganda, Forced Choice, Likert), serta Kompetensi Teknis Jabatan.
             </p>
           </div>
         </div>
@@ -105,7 +130,7 @@
           <div class="feature-content">
             <h4>Kalkulasi JPM Dinamis &amp; Gap Analysis</h4>
             <p>
-              Perhitungan persentase Job Person Match (JPM) otomatis dengan kategori MS, MMS, dan KMS lengkap dengan visualisasi spider radar chart.
+              Perhitungan persentase Job Person Match (JPM) otomatis terhadap standar jenjang jabatan dengan visualisasi spider radar chart dan penormaan baku (Stanine &amp; Predikat).
             </p>
           </div>
         </div>
@@ -113,9 +138,9 @@
         <div class="feature-item">
           <div class="feature-icon">🔒</div>
           <div class="feature-content">
-            <h4>Integritas Ujian &amp; Proctoring Terpadu</h4>
+            <h4>Engine Multi Sub-Tes &amp; Proctoring Terpadu</h4>
             <p>
-              Sistem mencatat peringatan perpindahan tab atau jendela browser, timer terstandarisasi Waktu Indonesia Barat (WIB), dan token akses ujian unik.
+              Pelaksanaan ujian sekuensial per sub-tes dengan timer tersinkronisasi, autosave jawaban real-time, pencatatan tab-switch, dan token akses sesi kolektif.
             </p>
           </div>
         </div>
@@ -197,8 +222,56 @@
 
   .hero-subtitle {
     font-size: var(--font-size-base);
-    max-width: 720px;
+    max-width: 760px;
+    margin: 0 auto var(--space-6);
+    color: var(--color-text-muted);
+    line-height: 1.6;
+  }
+
+  .hero-instruments-bar {
+    display: flex;
+    justify-content: center;
+    gap: var(--space-4);
+    flex-wrap: wrap;
+    max-width: 860px;
     margin: 0 auto var(--space-8);
+  }
+
+  .instrument-pill {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-4);
+    background: rgba(255, 255, 255, 0.85);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+    text-align: left;
+    transition: transform var(--transition-fast), border-color var(--transition-fast);
+  }
+
+  .instrument-pill:hover {
+    transform: translateY(-2px);
+    border-color: var(--color-gold);
+  }
+
+  .pill-icon {
+    font-size: 1.5rem;
+    line-height: 1;
+  }
+
+  .pill-text {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .pill-text strong {
+    font-size: var(--font-size-xs);
+    color: var(--color-brand-primary);
+  }
+
+  .pill-text span {
+    font-size: 0.7rem;
     color: var(--color-text-muted);
   }
 

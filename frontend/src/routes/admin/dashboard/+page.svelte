@@ -101,7 +101,7 @@
       </div>
       <div class="stat-info">
         <span class="stat-count">{isLoading ? "..." : totalQuestions}</span>
-        <span class="stat-label">Bank Soal SJT PermenPANRB</span>
+        <span class="stat-label">Total Butir Bank Soal</span>
       </div>
     </div>
 
@@ -228,8 +228,8 @@
             </svg>
           </div>
           <div class="action-text">
-            <strong>Kelola Bank Soal SJT</strong>
-            <span>Tambah atau sesuaikan butir soal studi kasus PermenPANRB</span>
+            <strong>Kelola Bank Soal &amp; Modul</strong>
+            <span>Kelola butir soal Mansoskul, Potensi, Teknis, dan modul ujian</span>
           </div>
         </a>
 

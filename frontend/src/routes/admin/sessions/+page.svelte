@@ -1,7 +1,14 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { ApiClient } from "../../../lib/api/client";
-  import { Card, Badge, Button, Input, Modal, Alert } from "../../../lib/components/ui";
+  import {
+    Card,
+    Badge,
+    Button,
+    Input,
+    Modal,
+    Alert,
+  } from "../../../lib/components/ui";
   import {
     TUJUAN_ASESMEN_LABELS,
     JENIS_TES_LABELS,
@@ -67,7 +74,9 @@
     try {
       const [res, modRes] = await Promise.all([
         ApiClient.get<AssessmentSession[]>("/sessions", { limit: 50 }),
-        testModules.length === 0 ? ApiClient.get<TestModule[]>("/test-modules") : Promise.resolve(null),
+        testModules.length === 0
+          ? ApiClient.get<TestModule[]>("/test-modules")
+          : Promise.resolve(null),
       ]);
       if (res.success && res.data) {
         sessions = res.data;
@@ -93,7 +102,10 @@
     newTujuanSelect = "PEMETAAN_DALAM_JABATAN";
     newTujuanCustom = "";
 
-    const defaultMan = testModules.find((m) => m.jenis_tes === "MANAJERIAL" && m.target_level === 1) || testModules.find((m) => m.jenis_tes === "MANAJERIAL");
+    const defaultMan =
+      testModules.find(
+        (m) => m.jenis_tes === "MANAJERIAL" && m.target_level === 1,
+      ) || testModules.find((m) => m.jenis_tes === "MANAJERIAL");
     const defaultPot = testModules.find((m) => m.jenis_tes === "POTENSI");
     const defaultTek = testModules.find((m) => m.jenis_tes === "TEKNIS");
 
@@ -153,7 +165,8 @@
       return;
     }
 
-    const finalTujuan = newTujuanSelect === "CUSTOM" ? newTujuanCustom.trim() : newTujuanSelect;
+    const finalTujuan =
+      newTujuanSelect === "CUSTOM" ? newTujuanCustom.trim() : newTujuanSelect;
     if (!finalTujuan) {
       modalErrorMessage = "Tujuan asesmen wajib diisi.";
       return;
@@ -163,17 +176,23 @@
       .filter((st) => st.selected)
       .map((st, idx) => ({
         jenis_tes: st.jenis_tes,
-        test_module_id: st.test_module_id ? Number(st.test_module_id) : undefined,
+        test_module_id: st.test_module_id
+          ? Number(st.test_module_id)
+          : undefined,
         durasi_menit: Number(st.durasi_menit) || 30,
         urutan: idx + 1,
       }));
 
     if (selectedSubTests.length === 0) {
-      modalErrorMessage = "Pilih minimal 1 jenis sub-tes yang akan diujikan dalam sesi ini.";
+      modalErrorMessage =
+        "Pilih minimal 1 jenis sub-tes yang akan diujikan dalam sesi ini.";
       return;
     }
 
-    const calculatedDurasi = selectedSubTests.reduce((acc, st) => acc + st.durasi_menit, 0);
+    const calculatedDurasi = selectedSubTests.reduce(
+      (acc, st) => acc + st.durasi_menit,
+      0,
+    );
 
     isSubmitting = true;
 
@@ -286,7 +305,8 @@
     const isoMulai = wibLocalInputToIso(editWaktuMulai);
     const isoSelesai = wibLocalInputToIso(editWaktuSelesai);
     if (new Date(isoSelesai) <= new Date(isoMulai)) {
-      editModalErrorMessage = "Waktu selesai harus lebih akhir dari waktu mulai.";
+      editModalErrorMessage =
+        "Waktu selesai harus lebih akhir dari waktu mulai.";
       return;
     }
 
@@ -303,10 +323,16 @@
 
       if (editingSession.status === "DRAFT") {
         payload.target_jenjang = editTargetJenjang;
-        payload.tujuan_asesmen = editTujuanSelect === "CUSTOM" ? editTujuanCustom.trim() : editTujuanSelect;
+        payload.tujuan_asesmen =
+          editTujuanSelect === "CUSTOM"
+            ? editTujuanCustom.trim()
+            : editTujuanSelect;
       }
 
-      const res = await ApiClient.put(`/sessions/${editingSession.id}`, payload);
+      const res = await ApiClient.put(
+        `/sessions/${editingSession.id}`,
+        payload,
+      );
 
       if (res.success) {
         successMessage = `Sesi asesmen "${editJudul}" berhasil diperbarui.`;
@@ -316,14 +342,19 @@
         editModalErrorMessage = res.message || "Gagal memperbarui sesi.";
       }
     } catch (err: any) {
-      editModalErrorMessage = err.message || "Terjadi kesalahan saat memperbarui sesi.";
+      editModalErrorMessage =
+        err.message || "Terjadi kesalahan saat memperbarui sesi.";
     } finally {
       isEditSubmitting = false;
     }
   }
 
-  async function updateStatus(session: AssessmentSession, newStatus: "DRAFT" | "BERJALAN" | "SELESAI") {
-    if (!confirm(`Ubah status sesi "${session.judul}" menjadi ${newStatus}?`)) return;
+  async function updateStatus(
+    session: AssessmentSession,
+    newStatus: "DRAFT" | "BERJALAN" | "SELESAI",
+  ) {
+    if (!confirm(`Ubah status sesi "${session.judul}" menjadi ${newStatus}?`))
+      return;
 
     try {
       const res = await ApiClient.put(`/sessions/${session.id}`, {
@@ -342,7 +373,11 @@
   }
 
   async function deleteSession(session: AssessmentSession) {
-    if (!confirm(`Hapus sesi "${session.judul}"? Semua data peserta dan jawaban terkait akan dihapus secara permanen.`)) {
+    if (
+      !confirm(
+        `Hapus sesi "${session.judul}"? Semua data peserta dan jawaban terkait akan dihapus secara permanen.`,
+      )
+    ) {
       return;
     }
 
@@ -370,7 +405,11 @@
 
 <div class="sessions-page">
   {#if successMessage}
-    <Alert variant="success" dismissible onDismiss={() => (successMessage = null)}>
+    <Alert
+      variant="success"
+      dismissible
+      onDismiss={() => (successMessage = null)}
+    >
       {successMessage}
     </Alert>
   {/if}
@@ -386,7 +425,10 @@
       <div class="header-action-bar">
         <div>
           <h3>Daftar Sesi Ujian Asesmen ASN</h3>
-          <p class="section-desc">Atur jadwal pelaksanaan ujian berbasis komputer (CBT) dan live proctoring</p>
+          <p class="section-desc">
+            Atur jadwal pelaksanaan ujian berbasis komputer (CBT) dan live
+            proctoring
+          </p>
         </div>
         <Button variant="gold" size="md" onclick={openCreateModal}>
           + Buat Sesi Asesmen Baru
@@ -427,7 +469,10 @@
                     <div class="code-token-row">
                       <span class="session-code">{session.kode_sesi}</span>
                       {#if session.token_sesi}
-                        <span class="session-token-pill" title="Token Sesi Kolektif: {session.token_sesi}">
+                        <span
+                          class="session-token-pill"
+                          title="Token Sesi Kolektif: {session.token_sesi}"
+                        >
                           🔑 {session.token_sesi}
                         </span>
                       {/if}
@@ -435,32 +480,59 @@
                     <strong class="session-name">{session.judul}</strong>
                     {#if session.target_level || session.target_jenjang}
                       <span class="session-target-badge">
-                        Level {session.target_level || (session.target_jenjang === 'JPT' || session.target_jenjang === 'JPT_PRATAMA' ? 4 : session.target_jenjang === 'ADMINISTRATOR' ? 3 : session.target_jenjang === 'PENGAWAS' ? 2 : session.target_jenjang === 'JPT_UTAMA' ? 5 : 1)}
+                        Level {session.target_level ||
+                          (session.target_jenjang === "JPT" ||
+                          session.target_jenjang === "JPT_PRATAMA"
+                            ? 4
+                            : session.target_jenjang === "ADMINISTRATOR"
+                              ? 3
+                              : session.target_jenjang === "PENGAWAS"
+                                ? 2
+                                : session.target_jenjang === "JPT_UTAMA"
+                                  ? 5
+                                  : 1)}
                       </span>
                     {/if}
                     {#if session.tujuan_asesmen}
                       <span class="session-tujuan-pill" title="Tujuan Asesmen">
-                        🎯 {TUJUAN_ASESMEN_LABELS[session.tujuan_asesmen] || session.tujuan_asesmen}
+                        🎯 {TUJUAN_ASESMEN_LABELS[session.tujuan_asesmen] ||
+                          session.tujuan_asesmen}
                       </span>
                     {/if}
                     {#if session.sub_tests && session.sub_tests.length > 0}
                       <div class="sub-tests-tags">
                         {#each session.sub_tests as st}
-                          <span class="sub-test-tag" title={JENIS_TES_LABELS[st.jenis_tes] || st.jenis_tes}>
-                            {st.urutan}. {st.jenis_tes === 'MANAJERIAL_L1' ? 'Manajerial L1' : st.jenis_tes === 'MANAJERIAL_L2' ? 'Manajerial L2' : st.jenis_tes === 'POTENSI' ? 'Potensi' : 'Teknis'} ({st.durasi_menit}m)
+                          <span
+                            class="sub-test-tag"
+                            title={JENIS_TES_LABELS[st.jenis_tes] ||
+                              st.jenis_tes}
+                          >
+                            {st.urutan}. {st.jenis_tes === "MANAJERIAL_L1"
+                              ? "Manajerial L1"
+                              : st.jenis_tes === "MANAJERIAL_L2"
+                                ? "Manajerial L2"
+                                : st.jenis_tes === "POTENSI"
+                                  ? "Potensi"
+                                  : "Teknis"} ({st.durasi_menit}m)
                           </span>
                         {/each}
                       </div>
                     {/if}
                     {#if session.deskripsi}
-                      <small class="session-desc-text">{session.deskripsi}</small>
+                      <small class="session-desc-text"
+                        >{session.deskripsi}</small
+                      >
                     {/if}
                   </div>
                 </td>
                 <td>
                   <div class="time-range">
                     <span>Mulai: {formatWibDateTime(session.waktu_mulai)}</span>
-                    <small>Selesai: {formatWibDateTime(session.waktu_selesai)}</small>
+                    <small
+                      >Selesai: {formatWibDateTime(
+                        session.waktu_selesai,
+                      )}</small
+                    >
                   </div>
                 </td>
                 <td>{session.durasi_menit} Menit</td>
@@ -506,7 +578,8 @@
                     <Button
                       variant="primary"
                       size="sm"
-                      onclick={() => (window.location.href = `/admin/sessions/${session.id}`)}
+                      onclick={() =>
+                        (window.location.href = `/admin/sessions/${session.id}`)}
                       title="Lihat Daftar Peserta & Monitor Proctoring"
                     >
                       Proctoring &amp; Peserta
@@ -524,7 +597,9 @@
                       size="sm"
                       onclick={() => deleteSession(session)}
                       disabled={session.status === "BERJALAN"}
-                      title={session.status === "BERJALAN" ? "Sesi sedang berjalan tidak dapat dihapus" : "Hapus Sesi"}
+                      title={session.status === "BERJALAN"
+                        ? "Sesi sedang berjalan tidak dapat dihapus"
+                        : "Hapus Sesi"}
                     >
                       Hapus
                     </Button>
@@ -545,7 +620,13 @@
   title="Buat Sesi Asesmen ASN Baru"
   size="md"
 >
-  <form onsubmit={(e) => { e.preventDefault(); handleCreateSession(); }} class="modal-form">
+  <form
+    onsubmit={(e) => {
+      e.preventDefault();
+      handleCreateSession();
+    }}
+    class="modal-form"
+  >
     {#if modalErrorMessage}
       <Alert variant="error">
         {modalErrorMessage}
@@ -579,11 +660,15 @@
         bind:value={newTujuanSelect}
         disabled={isSubmitting}
       >
-        <option value="PEMETAAN_DALAM_JABATAN">1. Pemetaan dalam jabatan</option>
-        <option value="PROYEKSI_JABATAN_LEBIH_TINGGI">2. Proyeksi pada jabatan yang lebih tinggi</option>
-        <option value="PENDALAMAN_SUKSESOR">3. Pendalaman suksesor</option>
-        <option value="KENAIKAN_KELAS_JABATAN">4. Kenaikan kelas jabatan</option>
-        <option value="SELEKSI_MUTASI_ANTAR_INSTANSI">5. Seleksi mutasi antar instansi</option>
+        <option value="PEMETAAN_DALAM_JABATAN">Pemetaan dalam jabatan</option>
+        <option value="PROYEKSI_JABATAN_LEBIH_TINGGI"
+          >Proyeksi pada jabatan yang lebih tinggi</option
+        >
+        <option value="PENDALAMAN_SUKSESOR">Pendalaman suksesor</option>
+        <option value="KENAIKAN_KELAS_JABATAN">Kenaikan kelas jabatan</option>
+        <option value="SELEKSI_MUTASI_ANTAR_INSTANSI"
+          >Seleksi mutasi antar instansi</option
+        >
         <option value="CUSTOM">✍️ Lainnya (Tulis Manual...)</option>
       </select>
     </div>
@@ -601,14 +686,27 @@
     <!-- Pilihan Sub-Tes Modular -->
     <div class="form-group sub-tests-config-section">
       <div class="section-title-row">
-        <span class="form-label" style="margin: 0;">📋 Jenis Tes &amp; Sub-Tes (Pilih Paket Soal)</span>
+        <span class="form-label" style="margin: 0;"
+          >📋 Jenis Tes &amp; Sub-Tes (Pilih Paket Soal)</span
+        >
         <span class="total-duration-badge">
-          Total Durasi: <strong>{newSubTests.filter((s) => s.selected).reduce((a, b) => a + (Number(b.durasi_menit) || 0), 0)} Menit</strong>
+          Total Durasi: <strong
+            >{newSubTests
+              .filter((s) => s.selected)
+              .reduce((a, b) => a + (Number(b.durasi_menit) || 0), 0)} Menit</strong
+          >
         </span>
       </div>
       <div class="sub-tests-list">
         {#each newSubTests as st, idx}
-          {@const availableModules = testModules.filter((m) => m.jenis_tes === st.jenis_tes || (st.jenis_tes === 'MANAJERIAL' && (m.jenis_tes === 'MANAJERIAL' || m.jenis_tes === 'MANAJERIAL_L1' || m.jenis_tes === 'MANAJERIAL_L2')))}
+          {@const availableModules = testModules.filter(
+            (m) =>
+              m.jenis_tes === st.jenis_tes ||
+              (st.jenis_tes === "MANAJERIAL" &&
+                (m.jenis_tes === "MANAJERIAL" ||
+                  m.jenis_tes === "MANAJERIAL_L1" ||
+                  m.jenis_tes === "MANAJERIAL_L2")),
+          )}
           <div class="sub-test-item {st.selected ? 'selected' : ''}">
             <div class="sub-test-check">
               <input
@@ -626,7 +724,10 @@
               <div class="sub-test-controls-row">
                 {#if availableModules.length > 0}
                   <div class="sub-test-module-select">
-                    <label for={`subtest-mod-${idx}`} class="duration-mini-label">Paket Modul:</label>
+                    <label
+                      for={`subtest-mod-${idx}`}
+                      class="duration-mini-label">Paket Modul:</label
+                    >
                     <select
                       id={`subtest-mod-${idx}`}
                       class="form-select select-mini"
@@ -635,7 +736,10 @@
                     >
                       {#each availableModules as mod}
                         <option value={mod.id}>
-                          {mod.nama} {mod.target_level ? `(Level ${mod.target_level})` : ''}
+                          {mod.nama}
+                          {mod.target_level
+                            ? `(Level ${mod.target_level})`
+                            : ""}
                         </option>
                       {/each}
                     </select>
@@ -643,7 +747,10 @@
                 {/if}
 
                 <div class="sub-test-duration-input">
-                  <label for={`subtest-duration-${idx}`} class="duration-mini-label">Durasi:</label>
+                  <label
+                    for={`subtest-duration-${idx}`}
+                    class="duration-mini-label">Durasi:</label
+                  >
                   <input
                     type="number"
                     id={`subtest-duration-${idx}`}
@@ -684,7 +791,10 @@
       <div class="form-group">
         <span class="form-label">Total Durasi Ujian</span>
         <div class="total-duration-display">
-          {newSubTests.filter((s) => s.selected).reduce((a, b) => a + (Number(b.durasi_menit) || 0), 0)} Menit (Otomatis dari sub-tes)
+          {newSubTests
+            .filter((s) => s.selected)
+            .reduce((a, b) => a + (Number(b.durasi_menit) || 0), 0)} Menit (Otomatis
+          dari sub-tes)
         </div>
       </div>
     </div>
@@ -716,10 +826,18 @@
   </form>
 
   {#snippet footer()}
-    <Button variant="secondary" onclick={() => (isCreateModalOpen = false)} disabled={isSubmitting}>
+    <Button
+      variant="secondary"
+      onclick={() => (isCreateModalOpen = false)}
+      disabled={isSubmitting}
+    >
       Batal
     </Button>
-    <Button variant="gold" onclick={handleCreateSession} isLoading={isSubmitting}>
+    <Button
+      variant="gold"
+      onclick={handleCreateSession}
+      isLoading={isSubmitting}
+    >
       {isSubmitting ? "Menyimpan..." : "Simpan Sesi Baru"}
     </Button>
   {/snippet}
@@ -732,18 +850,26 @@
     title={`Edit Sesi Asesmen: ${editingSession.kode_sesi}`}
     size="md"
   >
-    <form onsubmit={(e) => { e.preventDefault(); handleUpdateSession(); }} class="modal-form">
+    <form
+      onsubmit={(e) => {
+        e.preventDefault();
+        handleUpdateSession();
+      }}
+      class="modal-form"
+    >
       {#if editModalErrorMessage}
         <Alert variant="error">{editModalErrorMessage}</Alert>
       {/if}
 
       {#if editingSession.status === "BERJALAN"}
         <Alert variant="warning">
-          <strong>Perhatian:</strong> Sesi sedang berjalan. Kode sesi dan target jenjang dikunci demi menjaga validitas pengerjaan peserta yang sedang aktif.
+          <strong>Perhatian:</strong> Sesi sedang berjalan. Kode sesi dan target
+          jenjang dikunci demi menjaga validitas pengerjaan peserta yang sedang aktif.
         </Alert>
       {:else if editingSession.status === "SELESAI"}
         <Alert variant="info">
-          Sesi ini telah selesai. Anda hanya dapat memperbarui judul arsip atau catatan deskripsi.
+          Sesi ini telah selesai. Anda hanya dapat memperbarui judul arsip atau
+          catatan deskripsi.
         </Alert>
       {/if}
 
@@ -771,18 +897,28 @@
       />
 
       <div class="form-group">
-        <label for="select-edit-tujuan-asesmen" class="form-label">🎯 Tujuan Asesmen</label>
+        <label for="select-edit-tujuan-asesmen" class="form-label"
+          >🎯 Tujuan Asesmen</label
+        >
         <select
           id="select-edit-tujuan-asesmen"
           class="form-select font-medium"
           bind:value={editTujuanSelect}
           disabled={isEditSubmitting || editingSession.status !== "DRAFT"}
         >
-          <option value="PEMETAAN_DALAM_JABATAN">1. Pemetaan dalam jabatan</option>
-          <option value="PROYEKSI_JABATAN_LEBIH_TINGGI">2. Proyeksi pada jabatan yang lebih tinggi</option>
+          <option value="PEMETAAN_DALAM_JABATAN"
+            >1. Pemetaan dalam jabatan</option
+          >
+          <option value="PROYEKSI_JABATAN_LEBIH_TINGGI"
+            >2. Proyeksi pada jabatan yang lebih tinggi</option
+          >
           <option value="PENDALAMAN_SUKSESOR">3. Pendalaman suksesor</option>
-          <option value="KENAIKAN_KELAS_JABATAN">4. Kenaikan kelas jabatan</option>
-          <option value="SELEKSI_MUTASI_ANTAR_INSTANSI">5. Seleksi mutasi antar instansi</option>
+          <option value="KENAIKAN_KELAS_JABATAN"
+            >4. Kenaikan kelas jabatan</option
+          >
+          <option value="SELEKSI_MUTASI_ANTAR_INSTANSI"
+            >5. Seleksi mutasi antar instansi</option
+          >
           <option value="CUSTOM">✍️ Lainnya (Tulis Manual...)</option>
         </select>
       </div>
@@ -799,7 +935,9 @@
 
       <div class="form-row">
         <div class="form-group">
-          <label for="select-edit-target-jenjang" class="form-label">Target Level</label>
+          <label for="select-edit-target-jenjang" class="form-label"
+            >Target Level</label
+          >
           <select
             id="select-edit-target-jenjang"
             class="form-select"
@@ -852,10 +990,18 @@
     </form>
 
     {#snippet footer()}
-      <Button variant="secondary" onclick={() => (isEditModalOpen = false)} disabled={isEditSubmitting}>
+      <Button
+        variant="secondary"
+        onclick={() => (isEditModalOpen = false)}
+        disabled={isEditSubmitting}
+      >
         Batal
       </Button>
-      <Button variant="gold" onclick={handleUpdateSession} isLoading={isEditSubmitting}>
+      <Button
+        variant="gold"
+        onclick={handleUpdateSession}
+        isLoading={isEditSubmitting}
+      >
         {isEditSubmitting ? "Menyimpan..." : "Simpan Perubahan"}
       </Button>
     {/snippet}
@@ -883,7 +1029,8 @@
     margin-top: 2px;
   }
 
-  .loading-state, .empty-state {
+  .loading-state,
+  .empty-state {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1225,6 +1372,8 @@
   }
 
   @keyframes spin {
-    to { transform: rotate(360deg); }
+    to {
+      transform: rotate(360deg);
+    }
   }
 </style>
