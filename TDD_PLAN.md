@@ -1294,6 +1294,238 @@ it("harus menyajikan soal level 2 ketika sesi asesmen ditargetkan untuk jenjang 
 
 ---
 
+## Tahap 23: Tujuan Asesmen Dinamis & Multi-Tes Modular
+
+> **Tujuan**: Memungkinkan sesi asesmen menampung tujuan ujian yang dinamis (preset standar ASN maupun kustom bebas instansi) dan mengakomodasi penyelenggaraan multi-instrumen tes berurutan (Sub-Tes Potensi, Sub-Tes Manajerial & Soskul, dan Sub-Tes Teknis) dalam satu sesi terpadu.
+
+### 23.1: Skema Database & Migrasi Sub-Tes
+**Ringkasan Tugas**  
+1. Mengubah kolom `tujuan_asesmen` pada tabel `assessment_sessions` dari enum kaku menjadi `varchar(255)` yang toleran terhadap tujuan asesmen kustom bebas.
+2. Membuat tabel `session_sub_tests` untuk mendefinisikan daftar sub-tes dalam sesi (`session_id`, `test_module_id`, `jenis_tes`, `urutan`, `durasi_menit`).
+3. Membuat tabel `participant_sub_tests` untuk melacak siklus pengerjaan per sub-tes tiap peserta (`session_participant_id`, `session_sub_test_id`, `status`, `waktu_mulai`, `waktu_selesai`).
+4. Menambahkan foreign key `session_sub_test_id` pada `participant_answers`.
+
+**Target File**  
+- `backend/src/db/schema.ts`
+- `backend/src/db/migrate-schema.ts`
+- `backend/tests/db/schema.test.ts`
+
+**Kriteria Keberhasilan / Acceptance Criteria**  
+- [x] Tabel `session_sub_tests` dan `participant_sub_tests` terdefinisi di skema Drizzle dan termigrasi ke MySQL.
+- [x] Kolom `tujuan_asesmen` menerima teks kustom tanpa galat database.
+- [x] Test `backend/tests/db/schema.test.ts` pass (12/12).
+
+---
+
+### 23.2: TDD Red $\rightarrow$ Green Sesi Multi-Tes & Tujuan Dinamis
+**Ringkasan Tugas**  
+1. Membuat test suite `custom-goal-and-modules.test.ts` dan `multi-test-sessions.test.ts`.
+2. Menguji pembuatan sesi dengan tujuan kustom dan array `sub_tests`.
+3. Menguji alur pengambilan daftar sub-tes saat peserta memulai ujian (`POST /api/exams/start`).
+
+**Target File**  
+- `backend/tests/modules/sessions/custom-goal-and-modules.test.ts`
+- `backend/tests/modules/sessions/multi-test-sessions.test.ts`
+- `backend/src/modules/sessions/sessions.service.ts`
+- `backend/src/modules/sessions/sessions.route.ts`
+
+**Kriteria Keberhasilan / Acceptance Criteria**  
+- [x] Seluruh test di `custom-goal-and-modules.test.ts` (4 pass) dan `multi-test-sessions.test.ts` (11 pass) lolos 100%.
+
+---
+
+## Tahap 24: Bank Soal Multi-Format (SJT, Potensi MC/Likert, Teknis Rumpun) & Simplifikasi Level 1-5
+
+> **Tujuan**: Memperluas kapabilitas bank soal agar tidak hanya menampung SJT, melainkan juga Tes Potensi ASN (Verbal, Kuantitatif, Logika, Spasial, dll) dan Tes Teknis (Rumpun Kepegawaian, Keuangan, dsb), dengan ragam format interaksi (Pilihan Ganda, Likert, Forced-Choice) serta menyederhanakan opsi target level menjadi Level 1 s.d. Level 5 ringkas.
+
+### 24.1: Ekstensi Skema Pertanyaan & TDD Format Soal
+**Ringkasan Tugas**  
+1. Menambahkan kolom `tipe_soal` (`SJT`, `PILIHAN_GANDA`, `LIKERT`, `PILIHAN_GANDA_KOMPLEKS`), `kategori_potensi`, dan `rumpun_teknis` pada tabel `questions`.
+2. Menulis pengujian unit TDD di `backend/tests/modules/questions/multi-type-questions.test.ts` untuk memvalidasi validasi input dan penyimpanan opsi berbobot per format soal.
+
+**Target File**  
+- `backend/src/db/schema.ts`
+- `backend/src/modules/questions/questions.service.ts`
+- `backend/src/modules/questions/questions.route.ts`
+- `backend/tests/modules/questions/multi-type-questions.test.ts`
+
+**Kriteria Keberhasilan / Acceptance Criteria**  
+- [x] Bank soal berhasil menyimpan dan menyajikan soal Potensi dan Teknis dengan format MC dan Likert.
+- [x] Test `multi-type-questions.test.ts` (6/6 pass).
+
+---
+
+### 24.2: Antarmuka Bank Soal 3-Tab & Simplifikasi Level 1-5
+**Ringkasan Tugas**  
+1. Mendesain antarmuka 3 tab pada `frontend/src/routes/admin/questions/+page.svelte`:
+   - Tab 1: Manajerial & Sosio Kultural (PermenPANRB 38/2017).
+   - Tab 2: Potensi ASN.
+   - Tab 3: Kompetensi Teknis.
+2. Mengubah dropdown target level pada form dan filter menjadi "Level 1" s.d. "Level 5" ringkas tanpa deskripsi panjang.
+
+**Target File**  
+- `frontend/src/routes/admin/questions/+page.svelte`
+
+**Kriteria Keberhasilan / Acceptance Criteria**  
+- [x] Form penambahan dan filter soal menyajikan tab instrumen yang terpisah rapi.
+- [x] Dropdown target level bersih dan mudah dipahami pengguna.
+- [x] `bun run check` di `frontend/` lolos 0 errors dan 0 warnings.
+
+---
+
+## Tahap 25: Pemaketan Paket Modul Tes & Perakitan Butir Soal M:N
+
+> **Tujuan**: Mengadopsi arsitektur optimal 4-tier di mana butir soal berada di Master Pool independen, dirangkai ke dalam Paket Modul Tes (`test_modules`) melalui tabel relasi Many-to-Many (`test_module_questions`), kemudian paket modul dipilih untuk sub-tes sesi ujian.
+
+### 25.1: Skema Database Pivot Modul & Pengujian TDD
+**Ringkasan Tugas**  
+1. Membuat tabel `test_modules` (kode, nama, jenis tes, durasi default, target level) dan pivot `test_module_questions` (`test_module_id`, `question_id`, `urutan`).
+2. Menulis pengujian komprehensif di `backend/tests/modules/test-modules/test-module-questions.test.ts`:
+   - Penugasan butir soal ke modul (`POST /api/test-modules/:id/questions`).
+   - Penarikan daftar butir soal modul (`GET /api/test-modules/:id/questions`).
+   - Pelepasan butir soal dari modul tanpa menghapus soal dari master bank soal (`DELETE /api/test-modules/:id/questions/:questionId`).
+   - Ujian peserta hanya menarik soal yang terakit di modul sub-tes aktif.
+
+**Target File**  
+- `backend/src/db/schema.ts`
+- `backend/src/modules/test-modules/test-modules.service.ts`
+- `backend/src/modules/test-modules/test-modules.route.ts`
+- `backend/tests/modules/test-modules/test-module-questions.test.ts`
+
+**Kriteria Keberhasilan / Acceptance Criteria**  
+- [x] Relasi Many-to-Many perakitan soal berfungsi stabil tanpa duplikasi.
+- [x] Test `test-module-questions.test.ts` (7/7 pass).
+
+---
+
+### 25.2: Antarmuka Admin Manajemen & Perakitan Paket Modul
+**Ringkasan Tugas**  
+1. Menambahkan tab **"Paket Modul Ujian"** di panel bank soal admin.
+2. Menyediakan tombol dan modal **"Buat Paket Modul Baru"** serta **"Ubah Paket Modul"** (edit kode, nama, jenis tes, target level, durasi).
+3. Menyediakan modal **"Rakit Butir Soal"** yang menampilkan daftar soal yang tersedia dan tombol satu-klik Tambah/Hapus dari modul.
+
+**Target File**  
+- `frontend/src/routes/admin/questions/+page.svelte`
+
+**Kriteria Keberhasilan / Acceptance Criteria**  
+- [x] Admin dapat membuat, mengubah, menghapus paket modul, dan merakit butir soal secara interaktif.
+- [x] `bun run check` lolos 0 errors dan 0 warnings.
+
+---
+
+## Tahap 26: Sequential Multi-Test Exam Runner & Antarmuka Ujian Terpadu
+
+> **Tujuan**: Menyediakan pengalaman ujian CAT sekuensial yang terstruktur bagi peserta ASN, di mana peserta menyelesaikan sub-tes demi sub-tes dengan batas waktu masing-masing, autosave real-time per sub-tes, dan konfirmasi penguncian lembar jawaban per tahap.
+
+### 26.1: Engine Sekuensial & Pelacakan Jawaban Sub-Tes
+**Ringkasan Tugas**  
+1. Memperbarui `ExamsService.getExamQuestions` agar mendukung parameter `sub_test_id` opsional dan mengembalikan butir soal spesifik modul sub-tes tersebut.
+2. Memperbarui `ExamsService.saveAnswer` agar mencatat foreign key `session_sub_test_id`.
+3. Memperbarui siklus pengerjaan: menyelesaikan sub-tes 1 mengunci statusnya menjadi `SELESAI` dan mengaktifkan sub-tes 2 menjadi `SEDANG_MENGERJAKAN`.
+
+**Target File**  
+- `backend/src/modules/exams/exams.service.ts`
+- `backend/src/modules/exams/exams.route.ts`
+
+**Kriteria Keberhasilan / Acceptance Criteria**  
+- [x] Pengerjaan jawaban peserta terisolasi dengan aman per sub-tes.
+- [x] Transisi antar sub-tes berjalan deterministik dan terlindungi dari manipulasi waktu.
+
+---
+
+### 26.2: Frontend Ruang Ujian Peserta Multi-SubTes
+**Ringkasan Tugas**  
+1. Menambahkan penanda nama sub-tes aktif pada header ujian.
+2. Menampilkan sidebar tahapan ujian dengan visual step-tracker status sub-tes.
+3. Menambahkan modal konfirmasi submit per sub-tes dan transisi otomatis ke sub-tes berikutnya.
+
+**Target File**  
+- `frontend/src/routes/participant/exam/[id]/+page.svelte`
+
+**Kriteria Keberhasilan / Acceptance Criteria**  
+- [x] Peserta dengan jelas melihat sub-tes yang sedang dikerjakan dan countdown timer yang sesuai.
+- [x] Transisi ke sub-tes berikutnya berjalan mulus setelah konfirmasi submit.
+- [x] `bun run check` lolos 0 errors dan 0 warnings.
+
+---
+
+## Tahap 27: Penyelarasan UI Landing Page & Eliminasi Total Artefak MANAJERIAL_L1/L2
+
+> **Tujuan**: Menghilangkan seluruh jejak artefak kode legacy `MANAJERIAL_L1` dan `MANAJERIAL_L2` dari seluruh lapisan aplikasi (database, backend, API, frontend), serta menyelaraskan landing page dan branding aplikasi untuk mencakup multi-instrumen asesmen ASN.
+
+### 27.1: Pembersihan Enum & Kode Legacy
+**Ringkasan Tugas**  
+1. Mengubah enum `jenis_tes` pada database MySQL dan skema Drizzle menjadi murni: `MANAJERIAL`, `POTENSI`, `TEKNIS`.
+2. Menulis migrasi database otomatis yang menormalisasi baris legacy `MANAJERIAL_L1`/`MANAJERIAL_L2` menjadi `MANAJERIAL`.
+3. Membersihkan union types dan cabang kondisi if/switch di `questions.service.ts`, `sessions.service.ts`, `test-modules.service.ts`, `types/index.ts`, dan Svelte files.
+
+**Target File**  
+- `backend/src/db/schema.ts`
+- `backend/src/db/migrate-schema.ts`
+- `backend/src/modules/questions/questions.service.ts`
+- `backend/src/modules/sessions/sessions.route.ts`
+- `frontend/src/lib/types/index.ts`
+- `frontend/src/routes/admin/sessions/+page.svelte`
+- `frontend/src/routes/admin/questions/+page.svelte`
+- `frontend/src/routes/participant/exam/[id]/+page.svelte`
+
+**Kriteria Keberhasilan / Acceptance Criteria**  
+- [x] Pencarian `git grep MANAJERIAL_L` bersih dari kode aplikasi (hanya tersisa di skrip normalisasi migrasi DB).
+- [x] Seluruh 200 backend tests lulus tanpa error.
+
+---
+
+### 27.2: Penyelarasan Landing Page & Branding Multi-Instrumen
+**Ringkasan Tugas**  
+1. Memperbarui kartu instrumen di halaman depan (`frontend/src/routes/+page.svelte`) mencakup SJT Manajerial, Potensi ASN, dan Teknis.
+2. Memperbarui ringkasan fitur CAT dan identitas aplikasi.
+
+**Target File**  
+- `frontend/src/routes/+page.svelte`
+
+**Kriteria Keberhasilan / Acceptance Criteria**  
+- [x] Landing page mencerminkan instrumen asesmen yang lengkap dan modern.
+- [x] `bun run check` lolos 0 errors dan 0 warnings.
+
+---
+
+## Tahap 28: Agent Skills System Hardening & Audit Keamanan Pra-Merge
+
+> **Tujuan**: Memasang agent skills resmi standar industri (`code-review-and-quality` dan `security-and-hardening`), membersihkan skill usang, serta melakukan audit keamanan menyeluruh (OWASP Top 10, IDOR, SQL Injection, Auth Guard) sebelum menggabungkan seluruh fitur ke branch `main`.
+
+### 28.1: Pemasangan Skill Resmi Antigravity
+**Ringkasan Tugas**  
+1. Mengunduh skill `code-review-and-quality` dan `security-and-hardening` dari repositori resmi `addyosmani/agent-skills` beserta checklist referensinya.
+2. Memasang kedua skill ke direktori global skills (`~/.gemini/config/skills`).
+3. Menghapus berkas custom usang `.antigravity/skills/code-reviewer.md`.
+
+**Target File**  
+- `C:\Users\user\.gemini\config\skills\code-review-and-quality\`
+- `C:\Users\user\.gemini\config\skills\security-and-hardening\`
+- `.antigravity/skills/code-reviewer.md` (dihapus)
+
+**Kriteria Keberhasilan / Acceptance Criteria**  
+- [x] Skill resmi aktif dan terdeteksi di lingkungan Antigravity.
+- [x] File `code-reviewer.md` lama berhasil dieliminasi.
+
+---
+
+### 28.2: Audit Keamanan, Verifikasi Quality Gates & Merge ke Main
+**Ringkasan Tugas**  
+1. Melakukan audit authorization, IDOR protection pada `resolveParticipant`, input validation pada Elysia route, dan query parameterization.
+2. Memastikan `svelte-check` menghasilkan 0 error dan 0 warning.
+3. Memastikan `bun test` menghasilkan 200 pass (0 fail).
+4. Melakukan merge fast-forward branch `feature/multi-test-tujuan-asesmen` ke branch `main` dan mendorong ke GitHub.
+
+**Target File**  
+- Repositori Git (`main`)
+
+**Kriteria Keberhasilan / Acceptance Criteria**  
+- [x] Seluruh quality gates terpenuhi 100%.
+- [x] Branch `main` bersih, teruji, dan telah ter-push ke `origin/main`.
+
+---
+
 ## Dependency Graph (Urutan Eksekusi Master)
 
 ```mermaid
@@ -1321,6 +1553,12 @@ graph TD
     T19 --> T20["Tahap 20: Pendaftaran Peserta Berbasis Unit Kerja & Batch Selection"]
     T20 --> T21["Tahap 21: Standarisasi Waktu WIB & Eliminasi Time Drift"]
     T20 --> T22["Tahap 22: Pencarian Pegawai Nama/NIP di Modal Peserta"]
+    T22 --> T23["Tahap 23: Tujuan Asesmen Dinamis & Multi-Tes Modular"]
+    T23 --> T24["Tahap 24: Bank Soal Multi-Format & Simplifikasi Level 1-5"]
+    T24 --> T25["Tahap 25: Pemaketan Paket Modul Tes & Perakitan M:N"]
+    T25 --> T26["Tahap 26: Sequential Multi-Test Exam Runner"]
+    T26 --> T27["Tahap 27: Penyelarasan Landing Page & Eliminasi Total MANAJERIAL_L1/L2"]
+    T27 --> T28["Tahap 28: Agent Skills System Hardening & Audit Keamanan Main"]
 
     style T1 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
     style T8 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
@@ -1334,7 +1572,13 @@ graph TD
     style T19 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
     style T20 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
     style T21 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
-    style T22 fill:#14532d,color:#ffffff,stroke:#22c55e
+    style T22 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
+    style T23 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
+    style T24 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
+    style T25 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
+    style T26 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
+    style T27 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
+    style T28 fill:#14532d,color:#ffffff,stroke:#22c55e
 ```
 
-> **Catatan Fase**: Tahap 1 s.d. 18 mencakup seluruh fondasi sistem CAT asesmen kompetensi ASN, 9 dimensi PermenPANRB 38/2017, kalkulasi JPM dinamis, isolasi soal per target level, dan perapian visual. Tahap 19 menghubungkan aplikasi secara langsung dengan sumber data kepegawaian resmi (API SIMPEG BKD Trenggalek). Tahap 20 menyempurnakan alur operasional penyelenggaraan ujian dengan pendaftaran peserta kolektif berbasis Unit Kerja / OPD. Tahap 21 menstabilkan standarisasi zona waktu WIB (Asia/Jakarta / UTC+7). Tahap 22 mempercepat pencarian kandidat peserta dengan pencarian Nama/NIP instan dan seleksi fleksibel.
+> **Catatan Fase**: Tahap 1 s.d. 18 mencakup seluruh fondasi sistem CAT asesmen kompetensi ASN, 9 dimensi PermenPANRB 38/2017, kalkulasi JPM dinamis, isolasi soal per target level, dan perapian visual. Tahap 19 menghubungkan aplikasi secara langsung dengan sumber data kepegawaian resmi (API SIMPEG BKD Trenggalek). Tahap 20 menyempurnakan alur operasional penyelenggaraan ujian dengan pendaftaran peserta kolektif berbasis Unit Kerja / OPD. Tahap 21 menstabilkan standarisasi zona waktu WIB (Asia/Jakarta / UTC+7). Tahap 22 mempercepat pencarian kandidat peserta dengan pencarian Nama/NIP instan dan seleksi fleksibel. Tahap 23 s.d. 27 merevolusi aplikasi menjadi platform CAT modern multi-instrumen (Manajerial, Potensi, Teknis) dengan 4-tier modular flow dan sequential exam runner. Tahap 28 memantapkan fondasi sistem dengan audit keamanan dan agent skills resmi sebelum merge ke branch `main`.

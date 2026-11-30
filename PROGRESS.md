@@ -33,24 +33,34 @@
 | **20** | Pendaftaran Peserta Berbasis Unit Kerja & Pilih Semua Pegawai | ✅ Selesai | — | Alur pendaftaran peserta sesi terarah berbasis Unit Kerja / OPD (SIMPEG), limit query pengguna diperluas hingga 1000, serta fitur Pilih Semua Pegawai (Select All) dan toggle individual di modal pendaftaran sesi. |
 | **21** | Standarisasi Zona Waktu WIB & Eliminasi Bug Time Drift | ✅ Selesai | — | Standarisasi menyeluruh zona waktu WIB (Asia/Jakarta / UTC+7) pada input form datetime-local, helper serialisasi/deserialisasi waktu tanpa pergeseran 7 jam, penambahan timezone '+07:00' pool DB MySQL, dan label eksplisit WIB di seluruh antarmuka. |
 | **22** | Pencarian Pegawai (Nama/NIP) pada Modal Peserta | ✅ Selesai | — | Fitur pencarian instan Nama/NIP di dalam unit kerja terpilih dan lintas seluruh unit kerja (opsi SEMUA UNIT KERJA), sinkronisasi dinamis tombol Pilih Semua dengan hasil pencarian, dan reset filter. |
+| **23** | Tujuan Asesmen Dinamis & Multi-Tes Modular | ✅ Selesai | — | Penyesuaian `tujuan_asesmen` fleksibel (kombinasi preset ASN PermenPANRB dan teks bebas kustom instansi) serta arsitektur sub-tes per sesi asesmen (`session_sub_tests` dan `participant_sub_tests`). |
+| **24** | Bank Soal Multi-Format & Simplifikasi Target Level 1-5 | ✅ Selesai | — | Perluasan bank soal mendukung format SJT, Pilihan Ganda (MC), Likert, dan Pilihan Ganda Kompleks; kategori Potensi ASN (Verbal, Kuantitatif, Logika, Spasial, dll) dan Teknis Rumpun; serta penyederhanaan opsi target level menjadi "Level 1" s.d. "Level 5" ringkas. |
+| **25** | Pemaketan Paket Modul Tes & Perakitan Soal M:N | ✅ Selesai | — | Implementasi 4-tier optimal architecture: Master Bank Soal $\rightarrow$ Paket Modul Tes (`test_modules`) $\rightarrow$ Sesi Asesmen $\rightarrow$ Sub-Tes Peserta; tabel pivot perakitan M:N (`test_module_questions`), modal Buat/Edit Paket Modul, dan drawer perakitan butir soal dari pool ke modul. |
+| **26** | Sequential Multi-Test Exam Runner & Antarmuka Terpadu | ✅ Selesai | — | Engine eksekusi ujian sekuensial per sub-tes dengan batas waktu masing-masing, autosave presisi terikat `session_sub_test_id`, timeline navigasi sub-tes, dialog transisi otomatis, dan konfirmasi submit per tahap. |
+| **27** | Penyelarasan UI Landing Page & Eliminasi Total MANAJERIAL_L1/L2 | ✅ Selesai | — | Penyelarasan landing page & branding aplikasi mencakup multi-instrumen (SJT, Potensi, Teknis); eliminasi tuntas artefak legacy `MANAJERIAL_L1` & `MANAJERIAL_L2` di database enum, backend service/route, dan frontend types/Svelte. |
+| **28** | Agent Skills System Hardening & Audit Keamanan Pra-Merge | ✅ Selesai | — | Pemasangan skill resmi `code-review-and-quality` dan `security-and-hardening` dari `addyosmani/agent-skills`; pembersihan berkas usang `code-reviewer.md`; audit OWASP & quality gate penuh (200 pass, 0 fail), serta merge ke branch `main`. |
 
 ---
 
 ## Rincian Teknis yang Telah Diimplementasikan
 
 ### 1. Database Relasional (MySQL via Drizzle ORM)
-Database MySQL `ases_men` telah memiliki 11 tabel fisik (7 tabel inti + 4 tabel master Kamus ASN):
+Database MySQL `ases_men` telah memiliki 15 tabel fisik (7 tabel inti + 4 tabel master Kamus ASN + 4 tabel modul multi-tes & pivot):
 1. `users`: Menyimpan data akun Admin & ASN (NIP unik, password Bcrypt, role, jabatan, instansi, foreign key `jenjang_jabatan_id`).
 2. `competencies`: 9 dimensi PermenPANRB (8 Manajerial + 1 Sosial Kultural).
-3. `questions`: Skenario studi kasus birokrasi SJT dan target level jabatan (1-4).
-4. `question_options`: Pilihan respon A, B, C, D dengan bobot nilai tepat 1 s.d. 4.
-5. `assessment_sessions`: Sesi asesmen berbatas waktu dengan kode sesi unik, target jenjang foreign key `target_jenjang_id`, dan status siklus.
-6. `session_participants`: Relasi peserta dengan sesi, status pengerjaan, waktu login & submit, catatan pelanggaran tab switch, total nilai, dan persentase JPM (kolom `token_akses` di-drop seiring penerapan `token_sesi` kolektif).
-7. `participant_answers`: Catatan jawaban real-time (autosave), opsi terpilih, bobot nilai, dan status penandaan ragu-ragu.
+3. `questions`: Skenario studi kasus birokrasi SJT/Potensi/Teknis, tipe soal (`SJT`, `PILIHAN_GANDA`, `LIKERT`, `PILIHAN_GANDA_KOMPLEKS`), kategori potensi, rumpun teknis, target level (1-5), dan foreign key opsional `test_module_id`.
+4. `question_options`: Pilihan respon A, B, C, D, E dengan label, teks opsi, dan bobot nilai (1-4 pada SJT atau skor tunggal).
+5. `assessment_sessions`: Sesi asesmen berbatas waktu dengan kode sesi unik, tujuan asesmen fleksibel (`tujuan_asesmen`), target jenjang foreign key `target_jenjang_id`, token sesi kolektif (`token_sesi`), dan status siklus.
+6. `session_participants`: Relasi peserta dengan sesi, status pengerjaan, waktu login & submit, catatan pelanggaran tab switch, total nilai, dan persentase JPM.
+7. `participant_answers`: Catatan jawaban real-time (autosave), opsi terpilih, bobot nilai, foreign key `session_sub_test_id`, dan status penandaan ragu-ragu.
 8. `jenjang_jabatan`: 14 tingkatan hierarki jabatan ASN (JPT Utama, Madya, Pratama, Administrator, Pengawas, Pelaksana, JF Ahli Utama s.d. Pertama, JF Terampil).
 9. `standar_kompetensi_jabatan`: Matriks pemetaan standar level (126 kombinasi = 14 jenjang $\times$ 9 kompetensi) sesuai Lampiran PermenPANRB 38/2017.
 10. `competency_levels`: 45 deskripsi level kompetensi (9 kompetensi $\times$ level 1 s.d. 5).
 11. `competency_indicators`: 135 butir indikator perilaku spesifik (3 indikator per level kompetensi).
+12. `test_modules`: Katalog paket instrumen tes (`MANAJERIAL`, `POTENSI`, `TEKNIS`) dengan durasi default, target level, dan metadata.
+13. `test_module_questions`: Tabel pivot relasi Many-to-Many (M:N) perakitan butir soal dari bank soal pool ke dalam satu atau lebih paket modul tes.
+14. `session_sub_tests`: Konfigurasi sub-tes per sesi asesmen berurutan (`urutan`, durasi menit tersendiri, relasi ke `test_module_id`, dan jenis tes).
+15. `participant_sub_tests`: Pelacakan status pengerjaan individual per sub-tes (`BELUM_MULAI`, `SEDANG_MENGERJAKAN`, `SELESAI`), waktu mulai, dan waktu selesai.
 
 ### 2. Akun Demo Siap Uji
 - **Admin / Asesor Utama**:
@@ -300,29 +310,94 @@ Database MySQL `ases_men` telah memiliki 11 tabel fisik (7 tabel inti + 4 tabel 
   - Endpoint `POST /api/simpeg/sync` dan `GET /api/simpeg/preview` diproteksi guard `requireAdmin`.
   - Tombol aksi **"Sinkronisasi SIMPEG"** pada header Master Pegawai (`/admin/users`) dengan modal konfirmasi batch, progress loading, dan grid statistik hasil (*Total Ditarik, Pegawai Baru, Diperbarui, Dilewati*).
 
+### 17. Tujuan Asesmen Dinamis & Multi-Tes Modular (Tahap 23)
+- **Tujuan Asesmen Fleksibel**:
+  - Kolom `tujuan_asesmen` pada tabel `assessment_sessions` diperluas dari enum statis menjadi string toleran (`varchar(255)`) yang mendukung preset ASN (`PEMETAAN_DALAM_JABATAN`, `SELEKSI_TERBUKA_JPT`, `UJI_KOMPETENSI_PERPINDAHAN`, `EVALUASI_KINERJA_BERKALA`, `TALENT_POOLING_KADER`) maupun teks kustom bebas instansi.
+  - Penambahan kamus label tujuan asesmen terpusat `TUJUAN_ASESMEN_LABELS` pada frontend.
+- **Arsitektur Multi-SubTes Sesi**:
+  - Tabel relasional `session_sub_tests` (konfigurasi sub-tes berurutan per sesi, relasi ke modul, dan durasi menit khusus) dan `participant_sub_tests` (pelacakan status pengerjaan peserta per sub-tes).
+  - Validasi payload pembuatan dan pembaruan sesi mendukung array `sub_tests`.
+
+### 18. Bank Soal Multi-Format & Multi-Instrumen (Tahap 24)
+- **Ekstensi Format Soal**:
+  - Kolom `tipe_soal` (`SJT`, `PILIHAN_GANDA`, `LIKERT`, `PILIHAN_GANDA_KOMPLEKS`).
+  - Kolom `kategori_potensi` (`VERBAL`, `KUANTITATIF`, `LOGIKA`, `SPASIAL`, `ABSTRAK`, `KEPRIBADIAN`).
+  - Kolom `rumpun_teknis` (`KEPEGAWAIAN`, `PERENCANAAN`, `KEUANGAN`, `PENGADAAN`, `TIK`, `HUKUM`, `PENGAWASAN`, `PELAYANAN_PUBLIK`).
+- **Antarmuka Bank Soal 3-Tab Terpadu** (`/admin/questions`):
+  - Tab 1: **Manajerial & Sosio Kultural** (Skenario SJT 4 opsi bobot 1-4, terhubung 9 Dimensi PermenPANRB 38/2017).
+  - Tab 2: **Tes Potensi ASN** (Tipe Pilihan Ganda kunci jawaban / Likert skor kontinum).
+  - Tab 3: **Kompetensi Teknis** (Soal berbasis rumpun tugas jabatan).
+- **Penyederhanaan Label Target Level**:
+  - Pilihan level disederhanakan murni menjadi **Level 1**, **Level 2**, **Level 3**, **Level 4**, **Level 5** tanpa teks panjang.
+
+### 19. Pemaketan Paket Modul Tes & Perakitan M:N (Tahap 25)
+- **4-Tier Optimal Flow**:
+  1. *Master Bank Soal Pool* (Wadah seluruh butir soal tanpa terikat sesi).
+  2. *Paket Modul Tes* (Katalog paket tes independen & reusable via tabel `test_modules`).
+  3. *Perakitan Butir Soal M:N* (Tabel pivot `test_module_questions` menghubungkan soal pool ke satu atau banyak modul tanpa duplikasi data).
+  4. *Sesi Asesmen & Sub-Tes Peserta* (Sesi merakit sub-tes dari modul-modul yang ada).
+- **REST API Modul Tes (`/api/test-modules`)**:
+  - CRUD Paket Modul: `GET /`, `GET /:id`, `POST /`, `PUT /:id`, `DELETE /:id`.
+  - Manajemen Perakitan Butir Soal: `POST /:id/questions` (assign butir soal) dan `DELETE /:id/questions/:questionId` (remove butir soal tanpa menghapus dari bank soal).
+- **Fitur UI Admin Modul Tes**:
+  - Modal **"Buat Paket Modul Baru"** dan modal **"Ubah Paket Modul"** langsung di tab Paket Modul.
+  - Modal **"Rakit Butir Soal"** yang menampilkan daftar soal yang tersedia dan tombol satu-klik Tambah/Hapus dari modul.
+
+### 20. Sequential Multi-Test Exam Runner (Tahap 26)
+- **Engine Pengerjaan Sekuensial**:
+  - Peserta menyelesaikan sub-tes secara terarah (misal Sub-Tes 1 Potensi $\rightarrow$ Sub-Tes 2 Manajerial $\rightarrow$ Sub-Tes 3 Teknis).
+  - Setiap sub-tes memiliki durasi dan timer tersendiri yang tersinkronisasi dengan server.
+  - Pengerjaan jawaban peserta (`participant_answers`) otomatis mencatat `session_sub_test_id`.
+  - Peserta menerima soal spesifik sesuai paket modul sub-tes aktif.
+- **Antarmuka Ujian Terpadu**:
+  - Header ujian menampilkan urutan dan nama sub-tes aktif (misal "SUB-TES 1: POTENSI ASN").
+  - Sidebar tahapan ujian menampilkan progress status step sub-tes (`Sedang Dikerjakan`, `Selesai`, `Belum Dimulai`).
+  - Modal konfirmasi submit per sub-tes dengan peringatan tegas bahwa lembar jawaban sub-tes akan dikunci sebelum berpindah ke sub-tes berikutnya.
+
+### 21. Eliminasi Total Legacy MANAJERIAL_L1/L2 & Penyelarasan UI (Tahap 27)
+- **Normalisasi Database & Kode**:
+  - Nilai enum `MANAJERIAL_L1` dan `MANAJERIAL_L2` dihapus total dari database MySQL, Drizzle schema, validasi Elysia, service backend, types frontend, dan Svelte templates.
+  - Jenis tes murni 3 instrumen: `MANAJERIAL`, `POTENSI`, `TEKNIS` (dengan level diatur terpisah pada `target_level` 1-5).
+  - Skrip migrasi skema database otomatis menormalisasi data lama sebelum meng-alter enum.
+- **Branding & Landing Page**:
+  - Tampilan landing page (`/`) disesuaikan mencakup seluruh instrumen asesmen aparatur (SJT Manajerial & Soskul, Tes Potensi, dan Kompetensi Teknis).
+
+### 22. Agent Skills System Hardening & Audit Keamanan (Tahap 28)
+- **Instalasi Skill Resmi Antigravity**:
+  - Pemasangan skill `code-review-and-quality` dan `security-and-hardening` dari `addyosmani/agent-skills` ke direktori global skills (`C:\Users\user\.gemini\config\skills`).
+  - Menghapus berkas usang `.antigravity/skills/code-reviewer.md`.
+- **Audit Keamanan Pra-Merge**:
+  - Verifikasi kepemilikan data peserta (IDOR Prevention) pada `resolveParticipant`.
+  - Pemeriksaan parameterisasi query SQL Drizzle ORM, validasi Elysia TypeBox schema, dan proteksi role guard `requireAdmin` / `requireAuth`.
+  - Verifikasi seluruh quality gate (0 error svelte-check, 200 pass bun test), dilanjutkan merge ke branch `main` (commit `941f250`).
+
 ---
 
 ## Status Pengujian Otomatis (TDD Suite)
 
-Semua pengujian berjalan menggunakan runner `bun test` dengan status **100% GREEN**:
+Semua pengujian berjalan menggunakan runner `bun test` dengan status **100% GREEN (200 PASS, 0 FAIL)**:
 
 ```
-tests/db/schema.test.ts                              12 pass (82 expect calls)
-tests/db/seed.test.ts                                 8 pass (133 expect calls)
-tests/utils/excel-parser.test.ts                      5 pass (11 expect calls)
-tests/utils/date-wib.test.ts                          5 pass (9 expect calls)
-tests/modules/auth/auth.test.ts                       9 pass (27 expect calls)
-tests/modules/users/users.test.ts                    17 pass (59 expect calls)
-tests/modules/competency/competency.test.ts          10 pass (32 expect calls)
-tests/modules/questions/questions.test.ts            14 pass (44 expect calls)
-tests/modules/sessions/sessions.test.ts              18 pass (59 expect calls)
-tests/modules/exams/exams.test.ts                    10 pass (384 expect calls)
-tests/modules/reports/reports.test.ts                 8 pass (99 expect calls)
-tests/modules/reports/reports-standar-jabatan.test.ts 3 pass (4 expect calls)
-tests/modules/jabatan/jabatan.test.ts                11 pass (45 expect calls)
-tests/modules/simpeg/simpeg.test.ts                   9 pass (30 expect calls)
-tests/integration/e2e-assessment-lifecycle.test.ts   24 pass (351 expect calls)
----------------------------------------------------------------------------------
-Total                                               172 pass, 0 fail (1560 assertions)
-TypeScript / Svelte Compilation                       0 errors, 0 warnings (Exit code 0)
+tests/db/schema.test.ts                                     12 pass (88 expect calls)
+tests/db/seed.test.ts                                        8 pass (133 expect calls)
+tests/utils/excel-parser.test.ts                             5 pass (11 expect calls)
+tests/utils/date-wib.test.ts                                 5 pass (9 expect calls)
+tests/modules/auth/auth.test.ts                              9 pass (27 expect calls)
+tests/modules/users/users.test.ts                           17 pass (59 expect calls)
+tests/modules/competency/competency.test.ts                 10 pass (32 expect calls)
+tests/modules/questions/questions.test.ts                   14 pass (44 expect calls)
+tests/modules/questions/multi-type-questions.test.ts         6 pass (24 expect calls)
+tests/modules/sessions/sessions.test.ts                     18 pass (59 expect calls)
+tests/modules/sessions/custom-goal-and-modules.test.ts        4 pass (14 expect calls)
+tests/modules/sessions/multi-test-sessions.test.ts          11 pass (38 expect calls)
+tests/modules/test-modules/test-module-questions.test.ts     7 pass (32 expect calls)
+tests/modules/exams/exams.test.ts                           10 pass (384 expect calls)
+tests/modules/reports/reports.test.ts                        8 pass (99 expect calls)
+tests/modules/reports/reports-standar-jabatan.test.ts        3 pass (4 expect calls)
+tests/modules/jabatan/jabatan.test.ts                       11 pass (45 expect calls)
+tests/modules/simpeg/simpeg.test.ts                          9 pass (30 expect calls)
+tests/integration/e2e-assessment-lifecycle.test.ts          33 pass (555 expect calls)
+-----------------------------------------------------------------------------------------
+Total                                                      200 pass, 0 fail (1697 assertions)
+TypeScript / Svelte Compilation                              0 errors, 0 warnings (Exit code 0)
 ```
