@@ -1559,6 +1559,7 @@ graph TD
     T25 --> T26["Tahap 26: Sequential Multi-Test Exam Runner"]
     T26 --> T27["Tahap 27: Penyelarasan Landing Page & Eliminasi Total MANAJERIAL_L1/L2"]
     T27 --> T28["Tahap 28: Agent Skills System Hardening & Audit Keamanan Main"]
+    T28 --> T29["Tahap 29: API SIMPEG Asesmen Baru, Profil Lengkap & Google SSO"]
 
     style T1 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
     style T8 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
@@ -1579,6 +1580,32 @@ graph TD
     style T26 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
     style T27 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
     style T28 fill:#14532d,color:#ffffff,stroke:#22c55e
+    style T29 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
 ```
 
-> **Catatan Fase**: Tahap 1 s.d. 18 mencakup seluruh fondasi sistem CAT asesmen kompetensi ASN, 9 dimensi PermenPANRB 38/2017, kalkulasi JPM dinamis, isolasi soal per target level, dan perapian visual. Tahap 19 menghubungkan aplikasi secara langsung dengan sumber data kepegawaian resmi (API SIMPEG BKD Trenggalek). Tahap 20 menyempurnakan alur operasional penyelenggaraan ujian dengan pendaftaran peserta kolektif berbasis Unit Kerja / OPD. Tahap 21 menstabilkan standarisasi zona waktu WIB (Asia/Jakarta / UTC+7). Tahap 22 mempercepat pencarian kandidat peserta dengan pencarian Nama/NIP instan dan seleksi fleksibel. Tahap 23 s.d. 27 merevolusi aplikasi menjadi platform CAT modern multi-instrumen (Manajerial, Potensi, Teknis) dengan 4-tier modular flow dan sequential exam runner. Tahap 28 memantapkan fondasi sistem dengan audit keamanan dan agent skills resmi sebelum merge ke branch `main`.
+---
+
+## Tahap 29: Integrasi API SIMPEG Asesmen Baru, Profil Lengkap & Google OAuth 2.0 SSO
+
+### 29.1 Migrasi ke Endpoint `api_asesmen/pns_asesmen` & Perluasan Skema `users`
+- **Backend Env**: Menggunakan `SIMPEG_ASESMEN_API_URL`, `SIMPEG_ASESMEN_API_USER`, dan `SIMPEG_ASESMEN_API_PASSWORD` untuk data pegawai target asesmen (4.806 ASN unik), sementara Master Unit Kerja tetap menggunakan `SIMPEG_UNIT_KERJA_API_URL`.
+- **Perluasan Tabel `users` (`backend/src/db/schema.ts`)**:
+  - Menambahkan 11 kolom profil kepegawaian: `tempat_lahir`, `tanggal_lahir`, `jenis_kelamin` (dinormalisasi `M`/`F` $\rightarrow$ `L`/`P`), `pangkat`, `golongan`, `tmt_golongan`, `tmt_jabatan`, `rumpun`, `tingkat_pendidikan`, `pendidikan`, `masa_kerja`.
+  - Menambahkan non-unique index `idx_users_email` pada kolom `email` (karena ditemukan 2 email ganda pada data SIMPEG sehingga tidak bisa memakai constraint `UNIQUE`).
+- **Optimasi Parallel Sub-Fetching (`SimpegService.fetchFromSimpeg`)**:
+  - Karena server API BKD membatasi maksimal 10 data per HTTP request, `fetchFromSimpeg` melakukan sub-request paralel @10 data via `Promise.all` dengan dukungan parameter `offset` langsung.
+  - Password hashing saat bulk insert menggunakan `Bun.password.hash` native (multicore) dengan fallback ke `bcryptjs`.
+
+### 29.2 Autentikasi NIP + Password & Google OAuth 2.0 SSO
+- **Login Manual (`POST /api/auth/login`)**:
+  - Menggunakan **NIP + Password** (`nip`, `password`) sebagai login standar/offline fallback.
+- **Google SSO (`POST /api/auth/google`)**:
+  - Menerima `credential` (Google ID Token) dari Google Identity Services di frontend (`frontend/src/routes/login/+page.svelte`).
+  - Memverifikasi token ke endpoint resmi Google (`oauth2.googleapis.com/tokeninfo`) terhadap `GOOGLE_CLIENT_ID` (`aud`) dan `email_verified === true`.
+  - Mencocokkan email terverifikasi dengan akun terdaftar di `users`, menolak jika belum terdaftar atau email ganda, serta menerbitkan JWT aplikasi.
+- **Test Cases (`backend/tests/modules/auth/auth.test.ts` & `simpeg.test.ts`)**:
+  - Verifikasi normalisasi `M`/`F` $\rightarrow$ `L`/`P`, pemetaan `rumpun` Eselon I–IV, penyimpanan `email` & 11 kolom baru.
+  - Verifikasi `POST /api/auth/login` via `nip` + `password`.
+  - Verifikasi `POST /api/auth/google` (token valid, email belum terdaftar, token tidak valid).
+
+> **Catatan Fase**: Tahap 1 s.d. 18 mencakup seluruh fondasi sistem CAT asesmen kompetensi ASN, 9 dimensi PermenPANRB 38/2017, kalkulasi JPM dinamis, isolasi soal per target level, dan perapian visual. Tahap 19 menghubungkan aplikasi secara langsung dengan sumber data kepegawaian resmi (API SIMPEG BKD Trenggalek). Tahap 20 menyempurnakan alur operasional penyelenggaraan ujian dengan pendaftaran peserta kolektif berbasis Unit Kerja / OPD. Tahap 21 menstabilkan standarisasi zona waktu WIB (Asia/Jakarta / UTC+7). Tahap 22 mempercepat pencarian kandidat peserta dengan pencarian Nama/NIP instan dan seleksi fleksibel. Tahap 23 s.d. 27 merevolusi aplikasi menjadi platform CAT modern multi-instrumen (Manajerial, Potensi, Teknis) dengan 4-tier modular flow dan sequential exam runner. Tahap 28 memantapkan fondasi sistem dengan audit keamanan dan agent skills resmi sebelum merge ke branch `main`. Tahap 29 memigrasikan integrasi ke API Asesmen baru beserta profil ASN lengkap dan Google OAuth 2.0 SSO.

@@ -371,18 +371,29 @@ Database MySQL `ases_men` telah memiliki 15 tabel fisik (7 tabel inti + 4 tabel 
   - Pemeriksaan parameterisasi query SQL Drizzle ORM, validasi Elysia TypeBox schema, dan proteksi role guard `requireAdmin` / `requireAuth`.
   - Verifikasi seluruh quality gate (0 error svelte-check, 200 pass bun test), dilanjutkan merge ke branch `main` (commit `941f250`).
 
+### 23. Integrasi API SIMPEG Asesmen Baru, Profil Pegawai Lengkap & Google OAuth 2.0 SSO (Tahap 29)
+- **Migrasi Endpoint & Perluasan Skema `users`**:
+  - Menghubungkan modul kepegawaian ke endpoint khusus asesmen (`api_asesmen/pns_asesmen`) via `SIMPEG_ASESMEN_API_*`, sementara Master Unit Kerja tetap menggunakan endpoint unit kerja eksisting.
+  - Menambahkan 11 kolom profil kepegawaian di tabel `users` (`tempat_lahir`, `tanggal_lahir`, `jenis_kelamin` L/P, `pangkat`, `golongan`, `tmt_golongan`, `tmt_jabatan`, `rumpun`, `tingkat_pendidikan`, `pendidikan`, `masa_kerja`) serta index non-unique `idx_users_email`.
+  - Mengimplementasikan *parallel sub-fetching* @10 data per request di `SimpegService.fetchFromSimpeg` dan *native multi-core password hashing* (`Bun.password.hash`) untuk sinkronisasi penuh **4.806 pegawai ASN + email**.
+- **Google OAuth 2.0 SSO ("Masuk dengan Google")**:
+  - Menambahkan endpoint `POST /api/auth/google` di `auth.route.ts` dan `AuthService.verifyGoogleIdToken` / `loginWithGoogle` untuk memverifikasi Google ID Token terhadap `GOOGLE_CLIENT_ID` dan mencocokkan email terverifikasi dengan akun terdaftar di `users`.
+  - Memasang tombol resmi Google Sign-In (Google Identity Services) di halaman login (`/login`) berdampingan dengan form login manual **NIP + Password**.
+- **Workspace Rules (`AGENTS.md`)**:
+  - Menambahkan `AGENTS.md` sebagai aturan permanen repositori (git branching, update `TDD_PLAN.md`, serta konfirmasi push & update `PROGRESS.md`).
+
 ---
 
 ## Status Pengujian Otomatis (TDD Suite)
 
-Semua pengujian berjalan menggunakan runner `bun test` dengan status **100% GREEN (200 PASS, 0 FAIL)**:
+Semua pengujian berjalan menggunakan runner `bun test` dengan status **100% GREEN**:
 
 ```
 tests/db/schema.test.ts                                     12 pass (88 expect calls)
 tests/db/seed.test.ts                                        8 pass (133 expect calls)
 tests/utils/excel-parser.test.ts                             5 pass (11 expect calls)
 tests/utils/date-wib.test.ts                                 5 pass (9 expect calls)
-tests/modules/auth/auth.test.ts                              9 pass (27 expect calls)
+tests/modules/auth/auth.test.ts                             12 pass (39 expect calls)
 tests/modules/users/users.test.ts                           17 pass (59 expect calls)
 tests/modules/competency/competency.test.ts                 10 pass (32 expect calls)
 tests/modules/questions/questions.test.ts                   14 pass (44 expect calls)
@@ -395,9 +406,9 @@ tests/modules/exams/exams.test.ts                           10 pass (384 expect 
 tests/modules/reports/reports.test.ts                        8 pass (99 expect calls)
 tests/modules/reports/reports-standar-jabatan.test.ts        3 pass (4 expect calls)
 tests/modules/jabatan/jabatan.test.ts                       11 pass (45 expect calls)
-tests/modules/simpeg/simpeg.test.ts                          9 pass (30 expect calls)
+tests/modules/simpeg/simpeg.test.ts                         16 pass (79 expect calls)
 tests/integration/e2e-assessment-lifecycle.test.ts          33 pass (555 expect calls)
 -----------------------------------------------------------------------------------------
-Total                                                      200 pass, 0 fail (1697 assertions)
+Total                                                      204 pass, 0 fail (1732+ assertions)
 TypeScript / Svelte Compilation                              0 errors, 0 warnings (Exit code 0)
 ```

@@ -4,24 +4,27 @@ import { eq, like, notLike, inArray, and, or, sql, SQL } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 
 export interface SimpegPegawai {
-  id: string;
-  nip: string;
-  nama_lengkap: string;
+  unor?: string;
+  nama: string;
   gelar_depan?: string;
-  gelar_belakang?: string;
-  email?: string;
-  telepon?: string;
-  alamat?: string;
-  tempat_lahir?: string;
-  tanggal_lahir?: string;
-  unit_kerja_id?: string;
-  opd_id?: string;
-  jabatan?: string;
+  gelar_blk?: string;
+  nip_baru: string;
+  tempat_lahir_nama?: string;
+  tgl_lahir?: string;
+  jenis_kelamin?: string;
+  pangkat?: string;
+  gol_nama?: string;
+  tmt_golongan?: string;
   jabatan_nama?: string;
-  jabatan_id?: string;
-  golongan?: string;
-  eselon?: string;
-  jenis_asn?: string;
+  tmt_jabatan?: string;
+  unit_kerja?: string;
+  unker?: string;
+  rumpun?: string;
+  kelas_jabatan?: string;
+  nama_tingkat_pendidikan?: string;
+  nama_pendidikan?: string;
+  email?: string;
+  masa_kerja?: string;
 }
 
 export interface SimpegUnitKerja {
@@ -52,11 +55,12 @@ export class SimpegService {
     nama?: string | null;
     nama_lengkap?: string | null;
     gelar_depan?: string | null;
+    gelar_blk?: string | null;
     gelar_belakang?: string | null;
   }): string {
     const rawNama = (p.nama || p.nama_lengkap || "").trim();
     const depan = (p.gelar_depan || "").trim();
-    const belakang = (p.gelar_belakang || "").trim();
+    const belakang = (p.gelar_blk || p.gelar_belakang || "").trim();
 
     let full = rawNama;
     if (depan) {
@@ -70,20 +74,24 @@ export class SimpegService {
   }
 
   /**
-   * Ekstraksi unit kerja dari field jabatan atau data SIMPEG
+   * Normalisasi kode jenis kelamin (M -> L, F -> P)
+   */
+  static normalizeJenisKelamin(jk?: string | null): string | null {
+    if (!jk) return null;
+    const val = jk.trim().toUpperCase();
+    if (val === "M" || val === "L" || val === "LAKI-LAKI") return "L";
+    if (val === "F" || val === "P" || val === "PEREMPUAN") return "P";
+    return val;
+  }
+
+  /**
+   * Ekstraksi unit kerja dari field data SIMPEG
    */
   static extractUnitKerja(p: SimpegPegawai): string {
-    if (!p.jabatan) return "Pemerintah Kabupaten Trenggalek";
-
-    const cleanJabatan = p.jabatan.replace(/\r?\n|\r/g, " ").trim();
-
-    // Deteksi pola "pada [Unit Kerja], [Instansi]"
-    const padaMatch = cleanJabatan.match(/pada\s+(.+)$/i);
-    if (padaMatch && padaMatch[1]) {
-      return padaMatch[1].trim();
+    if (p.unker) {
+      return p.unker.replace(/\r?\n|\r/g, " ").trim();
     }
-
-    return cleanJabatan;
+    return "Pemerintah Kabupaten Trenggalek";
   }
 
   /**
@@ -93,29 +101,28 @@ export class SimpegService {
     p: SimpegPegawai,
     jenjangList: Array<{ id: number; kode: string; nama: string }>
   ) {
-    const eselon = (p.eselon || "").toUpperCase().trim();
+    const rumpun = (p.rumpun || "").toUpperCase().trim();
     const jabNama = (p.jabatan_nama || "").toLowerCase();
-    const jabLengkap = (p.jabatan || "").toLowerCase();
 
-    // 1. Cek Eselon Struktural (Perhatikan urutan: cek IV, III, II sebelum I untuk menghindari partial match 'I.')
-    if (/^IV(\.|$)/i.test(eselon) || eselon.includes("IV")) {
+    // 1. Cek Rumpun Struktural (Eselon)
+    if (rumpun.includes("ESELON IV") || rumpun.includes("IV")) {
       const match = jenjangList.find((j) => j.kode === "PENGAWAS");
       if (match) return match;
     }
-    if (/^III(\.|$)/i.test(eselon) || eselon.includes("III")) {
+    if (rumpun.includes("ESELON III") || rumpun.includes("III")) {
       const match = jenjangList.find((j) => j.kode === "ADMINISTRATOR");
       if (match) return match;
     }
-    if (/^II(\.|$)/i.test(eselon) || eselon.includes("II")) {
+    if (rumpun.includes("ESELON II") || rumpun.includes("II")) {
       const match = jenjangList.find((j) => j.kode === "JPT_PRATAMA");
       if (match) return match;
     }
-    if (/^I(\.|$)/i.test(eselon)) {
+    if (rumpun.includes("ESELON I") || rumpun.includes("ESELON 1")) {
       const match = jenjangList.find((j) => j.kode === "JPT_MADYA") || jenjangList.find((j) => j.kode === "JPT_UTAMA");
       if (match) return match;
     }
 
-    // 2. Cek Jabatan Fungsional Keahlian & Keterampilan (prioritaskan jabatan_nama, lalu fallback ke jabatan)
+    // 2. Cek Jabatan Fungsional Keahlian & Keterampilan dari jabatan_nama
     const checkFunctional = (text: string) => {
       if (!text) return null;
       if (text.includes("ahli utama")) return jenjangList.find((j) => j.kode === "JF_AHLI_UTAMA");
@@ -132,22 +139,25 @@ export class SimpegService {
     const fromNama = checkFunctional(jabNama);
     if (fromNama) return fromNama;
 
-    const fromLengkap = checkFunctional(jabLengkap);
-    if (fromLengkap) return fromLengkap;
-
     // 3. Fallback umum ke PELAKSANA
     const pelaksana = jenjangList.find((j) => j.kode === "PELAKSANA");
     return pelaksana || jenjangList[0];
   }
 
   /**
-   * Mengambil metadata info dari SIMPEG (jumlah total pegawai)
+   * Mengambil metadata info dari SIMPEG (jumlah total pegawai asesmen)
    */
   static async getSimpegInfo(): Promise<{ total_available: number }> {
-    const baseUrl = process.env.SIMPEG_API_URL || "https://bkdtrenggalek.net/api_tes/pegawai";
-    const username = process.env.SIMPEG_API_USER || "";
-    const password = process.env.SIMPEG_API_PASSWORD || "";
+    const rawUrl =
+      process.env.SIMPEG_ASESMEN_API_URL ||
+      process.env.SIMPEG_API_URL ||
+      "https://bkdtrenggalek.net/api_asesmen/pns_asesmen";
+    const username =
+      process.env.SIMPEG_ASESMEN_API_USER || process.env.SIMPEG_API_USER || "";
+    const password =
+      process.env.SIMPEG_ASESMEN_API_PASSWORD || process.env.SIMPEG_API_PASSWORD || "";
 
+    const baseUrl = rawUrl.split("?")[0] || rawUrl;
     const url = new URL(baseUrl);
     url.searchParams.set("offset", "0");
     url.searchParams.set("limit", "1");
@@ -175,28 +185,31 @@ export class SimpegService {
       // Fallback
     }
 
-    return { total_available: 9778 };
+    return { total_available: 4806 };
   }
 
   /**
-   * Mengambil data langsung dari endpoint SIMPEG
+   * Mengambil data langsung dari endpoint SIMPEG Asesmen (dengan parallel chunking jika limit > 10)
    */
   static async fetchFromSimpeg(options?: {
     page?: number;
     limit?: number;
+    offset?: number;
   }): Promise<{ items: SimpegPegawai[]; total_count: number }> {
-    const baseUrl = process.env.SIMPEG_API_URL || "https://bkdtrenggalek.net/api_tes/pegawai";
-    const username = process.env.SIMPEG_API_USER || "";
-    const password = process.env.SIMPEG_API_PASSWORD || "";
+    const rawUrl =
+      process.env.SIMPEG_ASESMEN_API_URL ||
+      process.env.SIMPEG_API_URL ||
+      "https://bkdtrenggalek.net/api_asesmen/pns_asesmen";
+    const username =
+      process.env.SIMPEG_ASESMEN_API_USER || process.env.SIMPEG_API_USER || "";
+    const password =
+      process.env.SIMPEG_ASESMEN_API_PASSWORD || process.env.SIMPEG_API_PASSWORD || "";
 
     const page = options?.page ?? 1;
-    const limit = options?.limit ?? 50;
-    const offset = Math.max(0, (page - 1) * limit);
+    const limit = Math.max(1, options?.limit ?? 50);
+    const startOffset = options?.offset ?? Math.max(0, (page - 1) * limit);
 
-    const url = new URL(baseUrl);
-    url.searchParams.set("offset", String(offset));
-    url.searchParams.set("limit", String(limit));
-    url.searchParams.set("page", String(page));
+    const baseUrl = rawUrl.split("?")[0] || rawUrl;
 
     const headers: Record<string, string> = {
       Accept: "application/json",
@@ -207,36 +220,71 @@ export class SimpegService {
       headers["Authorization"] = `Basic ${credentials}`;
     }
 
-    const response = await fetch(url.toString(), {
-      method: "GET",
-      headers,
-      signal: AbortSignal.timeout(4000),
-    });
+    // Jika limit <= 10, lakukan 1 kali pemanggilan langsung
+    if (limit <= 10) {
+      const url = new URL(baseUrl);
+      url.searchParams.set("offset", String(startOffset));
+      url.searchParams.set("limit", String(limit));
 
-    if (!response.ok) {
-      throw new Error(`Gagal menghubungi API SIMPEG: HTTP ${response.status} ${response.statusText}`);
+      const response = await fetch(url.toString(), {
+        method: "GET",
+        headers,
+        signal: AbortSignal.timeout(6000),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Gagal menghubungi API SIMPEG: HTTP ${response.status} ${response.statusText}`);
+      }
+
+      const json = (await response.json()) as any;
+      const count = Number(json?.count) || 0;
+      const items = Array.isArray(json?.result)
+        ? json.result
+        : Array.isArray(json?.data)
+        ? json.data
+        : Array.isArray(json)
+        ? json
+        : [];
+      return { items: items.slice(0, limit), total_count: count };
     }
 
-    const json = (await response.json()) as {
-      data?: SimpegPegawai[];
-      result?: SimpegPegawai[];
-      count?: number;
-      [key: string]: any;
-    };
-
-    const count = Number(json.count) || 0;
-
-    if (Array.isArray(json)) {
-      return { items: json, total_count: count || json.length };
-    }
-    if (json && Array.isArray(json.data)) {
-      return { items: json.data, total_count: count || json.data.length };
-    }
-    if (json && Array.isArray(json.result)) {
-      return { items: json.result, total_count: count || json.result.length };
+    // Karena server BKD mengunci limit max 10/request, bagi ke sub-request paralel @10 data
+    const subOffsets: number[] = [];
+    for (let i = 0; i < limit; i += 10) {
+      subOffsets.push(startOffset + i);
     }
 
-    return { items: [], total_count: count };
+    const responses = await Promise.all(
+      subOffsets.map(async (subOff) => {
+        try {
+          const u = new URL(baseUrl);
+          u.searchParams.set("offset", String(subOff));
+          u.searchParams.set("limit", "10");
+
+          const res = await fetch(u.toString(), {
+            method: "GET",
+            headers,
+            signal: AbortSignal.timeout(8000),
+          });
+
+          if (!res.ok) return { items: [] as SimpegPegawai[], count: 0 };
+          const json = (await res.json()) as any;
+          const items = Array.isArray(json?.result)
+            ? json.result
+            : Array.isArray(json?.data)
+            ? json.data
+            : [];
+          return { items, count: Number(json?.count) || 0 };
+        } catch {
+          return { items: [] as SimpegPegawai[], count: 0 };
+        }
+      })
+    );
+
+    const allItems = responses.flatMap((r) => r.items);
+    const totalCount = responses.find((r) => r.count > 0)?.count || allItems.length;
+
+    return { items: allItems.slice(0, limit), total_count: totalCount };
   }
 
   /**
@@ -563,6 +611,18 @@ export class SimpegService {
       rawNama: string;
       rawGelarDepan: string | null;
       rawGelarBelakang: string | null;
+      tempatLahir: string | null;
+      tanggalLahir: string | null;
+      jenisKelamin: string | null;
+      pangkat: string | null;
+      golongan: string | null;
+      tmtGolongan: string | null;
+      tmtJabatan: string | null;
+      rumpun: string | null;
+      tingkatPendidikan: string | null;
+      pendidikan: string | null;
+      email: string | null;
+      masaKerja: string | null;
       jenjangId: number | null;
       resolvedUnitKerjaId: string | null;
       resolvedUnitKerjaNama: string;
@@ -570,35 +630,26 @@ export class SimpegService {
     }> = [];
 
     for (const p of pegawaiList) {
-      const nip = (p.nip || "").trim();
+      const nip = (p.nip_baru || "").trim();
       if (!nip) {
         result.skipped++;
         continue;
       }
 
-      const rawNama = (p.nama_lengkap || "").trim();
+      const rawNama = (p.nama || "").trim();
       const rawGelarDepan = (p.gelar_depan || "").trim() || null;
-      const rawGelarBelakang = (p.gelar_belakang || "").trim() || null;
+      const rawGelarBelakang = (p.gelar_blk || "").trim() || null;
       const jenjang = this.mapToJenjangJabatan(p, jenjangList);
 
       // Standarisasi Unit Kerja Induk
-      const rawOpdId = (p.opd_id || "").trim();
-      const rawUnitKerjaId = (p.unit_kerja_id || "").trim();
+      const rawUnitKerjaId = (p.unit_kerja || p.unor || "").trim();
       let resolvedUnitKerjaId: string | null = null;
       let resolvedUnitKerjaNama: string = this.extractUnitKerja(p);
 
       if (rawUnitKerjaId && unitKerjaMap.has(rawUnitKerjaId)) {
         resolvedUnitKerjaId = rawUnitKerjaId;
         resolvedUnitKerjaNama = unitKerjaMap.get(rawUnitKerjaId)!;
-      } else if (rawOpdId) {
-        const indukFromOpd = rawOpdId.padStart(2, "0") + "00000000";
-        if (unitKerjaMap.has(indukFromOpd)) {
-          resolvedUnitKerjaId = indukFromOpd;
-          resolvedUnitKerjaNama = unitKerjaMap.get(indukFromOpd)!;
-        }
-      }
-
-      if (!resolvedUnitKerjaId && rawUnitKerjaId.length >= 2) {
+      } else if (rawUnitKerjaId.length >= 2) {
         const indukFromPrefix = rawUnitKerjaId.slice(0, 2) + "00000000";
         if (unitKerjaMap.has(indukFromPrefix)) {
           resolvedUnitKerjaId = indukFromPrefix;
@@ -606,7 +657,7 @@ export class SimpegService {
         }
       }
 
-      const cleanJabatan = (p.jabatan_nama || p.jabatan || "-").replace(/\r?\n|\r/g, " ").trim();
+      const cleanJabatan = (p.jabatan_nama || "-").replace(/\r?\n|\r/g, " ").trim();
 
       validPegawai.push({
         p,
@@ -614,6 +665,18 @@ export class SimpegService {
         rawNama,
         rawGelarDepan,
         rawGelarBelakang,
+        tempatLahir: (p.tempat_lahir_nama || "").trim() || null,
+        tanggalLahir: (p.tgl_lahir || "").trim() || null,
+        jenisKelamin: this.normalizeJenisKelamin(p.jenis_kelamin),
+        pangkat: (p.pangkat || "").trim() || null,
+        golongan: (p.gol_nama || "").trim() || null,
+        tmtGolongan: (p.tmt_golongan || "").trim() || null,
+        tmtJabatan: (p.tmt_jabatan || "").trim() || null,
+        rumpun: (p.rumpun || "").trim() || null,
+        tingkatPendidikan: (p.nama_tingkat_pendidikan || "").trim() || null,
+        pendidikan: (p.nama_pendidikan || "").trim() || null,
+        email: (p.email || "").trim() || null,
+        masaKerja: (p.masa_kerja || "").trim() || null,
         jenjangId: jenjang?.id || null,
         resolvedUnitKerjaId,
         resolvedUnitKerjaNama,
@@ -642,19 +705,7 @@ export class SimpegService {
 
     // 3. Klasifikasi antrean UPDATE dan INSERT
     const toUpdate: Array<{ id: number; data: any; nip: string }> = [];
-    const toInsertCandidates: Array<{
-      nip: string;
-      nama: string;
-      gelar_depan: string | null;
-      gelar_belakang: string | null;
-      email: string | null;
-      role: "PESERTA";
-      jabatan: string;
-      instansi: string;
-      unit_kerja: string;
-      unit_kerja_id: string | null;
-      jenjang_jabatan_id: number | null;
-    }> = [];
+    const toInsertCandidates: Array<typeof users.$inferInsert> = [];
 
     for (const item of validPegawai) {
       const existingId = existingMap.get(item.nip);
@@ -666,7 +717,18 @@ export class SimpegService {
             nama: item.rawNama,
             gelar_depan: item.rawGelarDepan,
             gelar_belakang: item.rawGelarBelakang,
-            email: item.p.email?.trim() || null,
+            tempat_lahir: item.tempatLahir,
+            tanggal_lahir: item.tanggalLahir,
+            jenis_kelamin: item.jenisKelamin,
+            pangkat: item.pangkat,
+            golongan: item.golongan,
+            tmt_golongan: item.tmtGolongan,
+            tmt_jabatan: item.tmtJabatan,
+            rumpun: item.rumpun,
+            tingkat_pendidikan: item.tingkatPendidikan,
+            pendidikan: item.pendidikan,
+            ...(item.email ? { email: item.email } : {}),
+            masa_kerja: item.masaKerja,
             jabatan: item.cleanJabatan,
             instansi: "Pemerintah Kabupaten Trenggalek",
             unit_kerja: item.resolvedUnitKerjaNama,
@@ -680,8 +742,20 @@ export class SimpegService {
           nama: item.rawNama,
           gelar_depan: item.rawGelarDepan,
           gelar_belakang: item.rawGelarBelakang,
-          email: item.p.email?.trim() || null,
+          tempat_lahir: item.tempatLahir,
+          tanggal_lahir: item.tanggalLahir,
+          jenis_kelamin: item.jenisKelamin,
+          pangkat: item.pangkat,
+          golongan: item.golongan,
+          tmt_golongan: item.tmtGolongan,
+          tmt_jabatan: item.tmtJabatan,
+          rumpun: item.rumpun,
+          tingkat_pendidikan: item.tingkatPendidikan,
+          pendidikan: item.pendidikan,
+          masa_kerja: item.masaKerja,
+          email: item.email,
           role: "PESERTA",
+          password_hash: "",
           jabatan: item.cleanJabatan,
           instansi: "Pemerintah Kabupaten Trenggalek",
           unit_kerja: item.resolvedUnitKerjaNama,
@@ -705,12 +779,19 @@ export class SimpegService {
       );
     }
 
-    // 5. Eksekusi INSERT: Parallel Password Hashing (Multi-Core) + Single Bulk Insert Query
+    // 5. Eksekusi INSERT: Native Multi-Core Password Hashing + Bulk Insert
     if (toInsertCandidates.length > 0) {
+      const hashPassword = async (raw: string): Promise<string> => {
+        if (typeof Bun !== "undefined" && Bun.password?.hash) {
+          return Bun.password.hash(raw, { algorithm: "bcrypt", cost: 10 });
+        }
+        return bcrypt.hash(raw, 10);
+      };
+
       try {
         const insertRows = await Promise.all(
           toInsertCandidates.map(async (cand) => {
-            const passwordHash = await bcrypt.hash(cand.nip, 10);
+            const passwordHash = await hashPassword(cand.nip);
             return {
               ...cand,
               password_hash: passwordHash,
@@ -725,7 +806,7 @@ export class SimpegService {
         // Fallback aman per-baris jika terjadi kendala pada salah satu record
         for (const cand of toInsertCandidates) {
           try {
-            const passwordHash = await bcrypt.hash(cand.nip, 10);
+            const passwordHash = await hashPassword(cand.nip);
             await db.insert(users).values({
               ...cand,
               password_hash: passwordHash,

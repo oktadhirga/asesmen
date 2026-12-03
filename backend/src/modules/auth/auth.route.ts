@@ -47,6 +47,43 @@ export const authRoute = new Elysia()
           }),
         }
       )
+      .post(
+        "/google",
+        async ({ body, jwt, set }) => {
+          try {
+            const user = await AuthService.loginWithGoogle(body.credential);
+
+            const token = await jwt.sign({
+              id: user.id,
+              nip: user.nip,
+              role: user.role,
+              nama: user.nama,
+            });
+
+            return {
+              success: true,
+              message: "Login dengan Google berhasil",
+              token,
+              user,
+              data: {
+                token,
+                user,
+              },
+            };
+          } catch (error: any) {
+            set.status = 401;
+            return {
+              success: false,
+              message: error.message || "Autentikasi Google gagal",
+            };
+          }
+        },
+        {
+          body: t.Object({
+            credential: t.String({ minLength: 1, error: "Token Google wajib disertakan" }),
+          }),
+        }
+      )
       .get(
         "/me",
         async ({ user, set }) => {

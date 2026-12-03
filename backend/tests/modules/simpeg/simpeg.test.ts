@@ -71,24 +71,19 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
   describe("19.1: Algoritma Parsing & Pemetaan Cerdas Jenjang Jabatan", () => {
     it("harus memformat nama lengkap dengan gelar depan dan belakang secara rapi", () => {
       const p1: SimpegPegawai = {
-        id: "1010050240",
-        nip: "197306121999111001",
-        nama_lengkap: "MARYONO",
+        nip_baru: "197306121999111001",
+        nama: "MARYONO",
         gelar_depan: "",
-        gelar_belakang: "S Pd.SD",
-        email: "pakmaryono1206@gmail.com",
-        telepon: "082302473980",
-        alamat: "Ds. Ngadisuko",
-        tempat_lahir: "KEDIRI",
-        tanggal_lahir: "1973-06-12",
-        unit_kerja_id: "1000000000",
-        opd_id: "10",
-        jabatan: "Guru Ahli Madya pada SD Negeri 3 Ngrencak",
+        gelar_blk: "S Pd.SD",
+        tempat_lahir_nama: "KEDIRI",
+        tgl_lahir: "1973-06-12",
+        jenis_kelamin: "M",
+        pangkat: "Pembina Tingkat I",
+        gol_nama: "IV/b",
         jabatan_nama: "Guru Ahli Madya",
-        jabatan_id: "A5EB03E23F42F6A0E040640A040252AD",
-        golongan: "IV/a",
-        eselon: "",
-        jenis_asn: "PNS",
+        unit_kerja: "1000000000",
+        unker: "DINAS PENDIDIKAN",
+        rumpun: "Jabatan Fungsional",
       };
 
       const formatted = SimpegService.formatNamaLengkap(p1);
@@ -96,41 +91,39 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
 
       const p2 = {
         ...p1,
-        nama_lengkap: "AHMAD FAUZI",
+        nama: "AHMAD FAUZI",
         gelar_depan: "Dr. Ir.",
-        gelar_belakang: "M.M., M.Kom.",
+        gelar_blk: "M.M., M.Kom.",
       };
       expect(SimpegService.formatNamaLengkap(p2)).toBe("Dr. Ir. AHMAD FAUZI, M.M., M.Kom.");
 
       const p3 = {
         ...p1,
-        nama_lengkap: "SITI AMINAH",
+        nama: "SITI AMINAH",
         gelar_depan: "",
-        gelar_belakang: "",
+        gelar_blk: "",
       };
       expect(SimpegService.formatNamaLengkap(p3)).toBe("SITI AMINAH");
     });
 
+    it("harus menormalisasi jenis kelamin dari API baru (M -> L, F -> P)", () => {
+      expect(SimpegService.normalizeJenisKelamin("M")).toBe("L");
+      expect(SimpegService.normalizeJenisKelamin("F")).toBe("P");
+      expect(SimpegService.normalizeJenisKelamin("L")).toBe("L");
+      expect(SimpegService.normalizeJenisKelamin("P")).toBe("P");
+      expect(SimpegService.normalizeJenisKelamin(null)).toBeNull();
+    });
+
     it("harus memetakan Jabatan Fungsional secara akurat berdasarkan kata kunci ke 14 Jenjang PermenPANRB", () => {
       const sampleMadya: SimpegPegawai = {
-        id: "1",
-        nip: "197306121999111001",
-        nama_lengkap: "MARYONO",
+        nip_baru: "197306121999111001",
+        nama: "MARYONO",
         gelar_depan: "",
-        gelar_belakang: "S Pd.SD",
-        email: "pakmaryono@gmail.com",
-        telepon: "",
-        alamat: "",
-        tempat_lahir: "",
-        tanggal_lahir: "",
-        unit_kerja_id: "10",
-        opd_id: "10",
-        jabatan: "Guru Ahli Madya",
+        gelar_blk: "S Pd.SD",
         jabatan_nama: "Guru Ahli Madya",
-        jabatan_id: "A1",
-        golongan: "IV/a",
-        eselon: "",
-        jenis_asn: "PNS",
+        unit_kerja: "1000000000",
+        unker: "DINAS PENDIDIKAN",
+        rumpun: "Jabatan Fungsional",
       };
 
       const jenjangMadya = SimpegService.mapToJenjangJabatan(sampleMadya, allJenjang);
@@ -148,57 +141,33 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
       expect(SimpegService.mapToJenjangJabatan(sampleTerampil, allJenjang)?.kode).toBe("JF_TERAMPIL");
     });
 
-    it("harus memetakan Jabatan Struktural berdasarkan atribut eselon", () => {
+    it("harus memetakan Jabatan Struktural berdasarkan atribut rumpun (Eselon)", () => {
       const sampleEselon2: SimpegPegawai = {
-        id: "2",
-        nip: "197001011990031001",
-        nama_lengkap: "Drs. BAMBANG S., M.Si",
-        gelar_depan: "",
-        gelar_belakang: "",
-        email: "",
-        telepon: "",
-        alamat: "",
-        tempat_lahir: "",
-        tanggal_lahir: "",
-        unit_kerja_id: "1",
-        opd_id: "1",
-        jabatan: "Kepala Badan Kepegawaian",
+        nip_baru: "197001011990031001",
+        nama: "BAMBANG S.",
+        gelar_depan: "Drs.",
+        gelar_blk: "M.Si",
         jabatan_nama: "Kepala Badan",
-        jabatan_id: "A2",
-        golongan: "IV/c",
-        eselon: "II.b",
-        jenis_asn: "PNS",
+        rumpun: "Eselon II",
+        unit_kerja: "2901000000",
+        unker: "BADAN KEPEGAWAIAN DAN PENGEMBANGAN SUMBER DAYA MANUSIA",
       };
 
       expect(SimpegService.mapToJenjangJabatan(sampleEselon2, allJenjang)?.kode).toBe("JPT_PRATAMA");
 
-      const sampleEselon3 = { ...sampleEselon2, eselon: "III.a", jabatan: "Sekretaris Dinas" };
+      const sampleEselon3 = { ...sampleEselon2, rumpun: "Eselon III", jabatan_nama: "Sekretaris Dinas" };
       expect(SimpegService.mapToJenjangJabatan(sampleEselon3, allJenjang)?.kode).toBe("ADMINISTRATOR");
 
-      const sampleEselon4 = { ...sampleEselon2, eselon: "IV.a", jabatan: "Kepala Sub Bagian Umum" };
+      const sampleEselon4 = { ...sampleEselon2, rumpun: "Eselon IV", jabatan_nama: "Kepala Sub Bagian Umum" };
       expect(SimpegService.mapToJenjangJabatan(sampleEselon4, allJenjang)?.kode).toBe("PENGAWAS");
     });
 
     it("harus fallback ke jenjang PELAKSANA jika non-eselon dan bukan fungsional keahlian", () => {
       const samplePelaksana: SimpegPegawai = {
-        id: "3",
-        nip: "199801012022011005",
-        nama_lengkap: "BUDI SANTOSO",
-        gelar_depan: "",
-        gelar_belakang: "",
-        email: "",
-        telepon: "",
-        alamat: "",
-        tempat_lahir: "",
-        tanggal_lahir: "",
-        unit_kerja_id: "2",
-        opd_id: "2",
-        jabatan: "Pengadministrasi Perkantoran",
+        nip_baru: "199801012022011005",
+        nama: "BUDI SANTOSO",
         jabatan_nama: "Pengadministrasi Perkantoran",
-        jabatan_id: "A3",
-        golongan: "II/a",
-        eselon: "",
-        jenis_asn: "PNS",
+        rumpun: "Pelaksana",
       };
 
       expect(SimpegService.mapToJenjangJabatan(samplePelaksana, allJenjang)?.kode).toBe("PELAKSANA");
@@ -208,24 +177,24 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
   describe("19.2: Operasi Upsert Atomik ke Database Lokal", () => {
     it("harus berhasil mengimpor pegawai baru dari SIMPEG dengan role PESERTA dan password default NIP", async () => {
       const pegawaiBaru: SimpegPegawai = {
-        id: "1010050240",
-        nip: "197306121999111001",
-        nama_lengkap: "MARYONO",
+        nip_baru: "197306121999111001",
+        nama: "MARYONO",
         gelar_depan: "",
-        gelar_belakang: "S Pd.SD",
-        email: "pakmaryono1206@gmail.com",
-        telepon: "082302473980",
-        alamat: "Ds. Ngadisuko",
-        tempat_lahir: "KEDIRI",
-        tanggal_lahir: "1973-06-12",
-        unit_kerja_id: "1000000000",
-        opd_id: "10",
-        jabatan: "Guru Ahli Madya, Kepala Sekolah pada SD Negeri 3 Ngrencak",
+        gelar_blk: "S Pd.SD",
+        tempat_lahir_nama: "KEDIRI",
+        tgl_lahir: "1973-06-12",
+        jenis_kelamin: "M",
+        pangkat: "Pembina",
+        gol_nama: "IV/a",
+        tmt_golongan: "2020-04-01",
+        tmt_jabatan: "2021-01-15",
         jabatan_nama: "Guru Ahli Madya",
-        jabatan_id: "A5EB03E23F42F6A0E040640A040252AD",
-        golongan: "IV/a",
-        eselon: "",
-        jenis_asn: "PNS",
+        unit_kerja: "1000000000",
+        unker: "DINAS PENDIDIKAN",
+        rumpun: "Jabatan Fungsional",
+        nama_tingkat_pendidikan: "S-1",
+        nama_pendidikan: "S-1 PENDIDIKAN GURU SEKOLAH DASAR",
+        masa_kerja: "22 tahun 5 bulan",
       };
 
       const result = await SimpegService.syncBatchPegawai([pegawaiBaru]);
@@ -244,13 +213,24 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
       expect(user!.gelar_belakang).toBe("S Pd.SD");
       expect(SimpegService.formatNamaLengkap(user!)).toBe("MARYONO, S Pd.SD");
       expect(user!.role).toBe("PESERTA");
-      expect(user!.email).toBe("pakmaryono1206@gmail.com");
+      expect(user!.email).toBeNull(); // Kebijakan NULL untuk peserta baru
+      expect(user!.tempat_lahir).toBe("KEDIRI");
+      expect(user!.tanggal_lahir).toBe("1973-06-12");
+      expect(user!.jenis_kelamin).toBe("L"); // Normalisasi M -> L
+      expect(user!.pangkat).toBe("Pembina");
+      expect(user!.golongan).toBe("IV/a");
+      expect(user!.tmt_golongan).toBe("2020-04-01");
+      expect(user!.tmt_jabatan).toBe("2021-01-15");
+      expect(user!.rumpun).toBe("Jabatan Fungsional");
+      expect(user!.tingkat_pendidikan).toBe("S-1");
+      expect(user!.pendidikan).toBe("S-1 PENDIDIKAN GURU SEKOLAH DASAR");
+      expect(user!.masa_kerja).toBe("22 tahun 5 bulan");
       expect(user!.jenjang_jabatan_id).toBeDefined();
       expect(user!.unit_kerja_id).toBe("1000000000");
       expect(user!.unit_kerja).toBe("DINAS PENDIDIKAN");
     });
 
-    it("harus memperbarui profil pegawai yang sudah ada tanpa mereset password atau merusak relasi", async () => {
+    it("harus memperbarui profil pegawai yang sudah ada tanpa mereset password atau email eksisting", async () => {
       // Ambil user Maryono
       const [oldUser] = await db
         .select()
@@ -259,26 +239,32 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
 
       const oldHash = oldUser!.password_hash;
 
-      // Update data SIMPEG (misal ada perubahan jabatan / mutasi)
+      // Berikan email secara manual ke user untuk mengetes proteksi email agar tidak tertimpa NULL
+      await db
+        .update(users)
+        .set({ email: "maryono.asli@trenggalekkab.go.id" })
+        .where(eq(users.nip, "197306121999111001"));
+
+      // Update data SIMPEG (misal ada kenaikan pangkat / mutasi)
       const pegawaiUpdate: SimpegPegawai = {
-        id: "1010050240",
-        nip: "197306121999111001",
-        nama_lengkap: "MARYONO",
+        nip_baru: "197306121999111001",
+        nama: "MARYONO",
         gelar_depan: "Drs.",
-        gelar_belakang: "M.Pd.",
-        email: "maryono.baru@trenggalekkab.go.id",
-        telepon: "082302473980",
-        alamat: "Ds. Ngadisuko",
-        tempat_lahir: "KEDIRI",
-        tanggal_lahir: "1973-06-12",
-        unit_kerja_id: "1000000000",
-        opd_id: "10",
-        jabatan: "Pengawas Sekolah Ahli Madya, Dinas Pendidikan Kabupaten Trenggalek",
+        gelar_blk: "M.Pd.",
+        tempat_lahir_nama: "KEDIRI",
+        tgl_lahir: "1973-06-12",
+        jenis_kelamin: "L",
+        pangkat: "Pembina Tingkat I",
+        gol_nama: "IV/b",
+        tmt_golongan: "2024-04-01",
+        tmt_jabatan: "2024-05-01",
         jabatan_nama: "Pengawas Sekolah Ahli Madya",
-        jabatan_id: "B1",
-        golongan: "IV/b",
-        eselon: "",
-        jenis_asn: "PNS",
+        unit_kerja: "1000000000",
+        unker: "DINAS PENDIDIKAN",
+        rumpun: "Jabatan Fungsional",
+        nama_tingkat_pendidikan: "S-2",
+        nama_pendidikan: "S-2 MANAJEMEN PENDIDIKAN",
+        masa_kerja: "25 tahun 8 bulan",
       };
 
       const result = await SimpegService.syncBatchPegawai([pegawaiUpdate]);
@@ -296,8 +282,11 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
       expect(updatedUser!.gelar_depan).toBe("Drs.");
       expect(updatedUser!.gelar_belakang).toBe("M.Pd.");
       expect(SimpegService.formatNamaLengkap(updatedUser!)).toBe("Drs. MARYONO, M.Pd.");
-      expect(updatedUser!.email).toBe("maryono.baru@trenggalekkab.go.id");
-      expect(updatedUser!.jabatan).toContain("Pengawas Sekolah Ahli Madya");
+      expect(updatedUser!.email).toBe("maryono.asli@trenggalekkab.go.id"); // Email lama tetap terjaga!
+      expect(updatedUser!.pangkat).toBe("Pembina Tingkat I");
+      expect(updatedUser!.golongan).toBe("IV/b");
+      expect(updatedUser!.tingkat_pendidikan).toBe("S-2");
+      expect(updatedUser!.jabatan).toBe("Pengawas Sekolah Ahli Madya");
       // Password hash TIDAK boleh tertimpa / berubah
       expect(updatedUser!.password_hash).toBe(oldHash);
     });
@@ -339,17 +328,15 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
             // Mock data direct sync untuk test lokal agar tidak memerlukan koneksi live saat test
             mockData: [
               {
-                id: "999001",
-                nip: "198001012005011009",
-                nama_lengkap: "SUDARSONO",
+                nip_baru: "198001012005011009",
+                nama: "SUDARSONO",
                 gelar_depan: "",
-                gelar_belakang: "S.Sos.",
-                email: "sudarsono@trenggalek.go.id",
-                jabatan: "Analis Kebijakan Ahli Muda",
+                gelar_blk: "S.Sos.",
                 jabatan_nama: "Analis Kebijakan Ahli Muda",
-                eselon: "",
-                golongan: "III/c",
-                jenis_asn: "PNS",
+                rumpun: "Jabatan Fungsional",
+                gol_nama: "III/c",
+                unit_kerja: "1000000000",
+                unker: "DINAS PENDIDIKAN",
               },
             ],
           }),
@@ -397,13 +384,12 @@ describe("Modul Integrasi SIMPEG BKD Trenggalek — TDD Tahap 19", () => {
 
     it("harus otomatis memetakan pegawai sub-unit (sekolah/puskesmas) ke OPD Induknya", async () => {
       const pegawaiSubUnit: SimpegPegawai = {
-        id: "999888",
-        nip: "198001012005011009",
-        nama_lengkap: "GURU TELADAN",
-        unit_kerja_id: "1010010201", // ID Sekolah SDN 1 Dawuhan
-        opd_id: "10", // OPD Dinas Pendidikan
-        jabatan: "Guru Kelas pada SDN 1 Dawuhan",
+        nip_baru: "198001012005011009",
+        nama: "GURU TELADAN",
+        unit_kerja: "1010010201", // ID Sub-Unit Sekolah SDN 1 Dawuhan
+        unker: "SDN 1 DAWUHAN",
         jabatan_nama: "Guru Ahli Pertama",
+        rumpun: "Jabatan Fungsional",
       };
 
       const syncRes = await SimpegService.syncBatchPegawai([pegawaiSubUnit]);

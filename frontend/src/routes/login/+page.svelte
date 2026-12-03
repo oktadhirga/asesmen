@@ -1,10 +1,78 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { auth } from "../../lib/stores/auth.svelte";
   import { Button, Input, Card, Alert, Badge } from "../../lib/components/ui";
 
   let nip = $state("");
   let password = $state("");
   let formError = $state<string | null>(null);
+  let googleBtnContainer = $state<HTMLDivElement | null>(null);
+  let isGoogleReady = $state(false);
+
+  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
+
+  function redirectAfterLogin() {
+    if (auth.isAdmin) {
+      window.location.href = "/admin/dashboard";
+    } else {
+      window.location.href = "/participant/dashboard";
+    }
+  }
+
+  async function handleGoogleCredential(response: { credential?: string }) {
+    if (!response?.credential) {
+      formError = "Gagal menerima kredensial dari Google.";
+      return;
+    }
+
+    formError = null;
+    const success = await auth.loginWithGoogle(response.credential);
+    if (success) {
+      redirectAfterLogin();
+    } else {
+      formError = auth.error || "Login dengan akun Google gagal.";
+    }
+  }
+
+  onMount(() => {
+    if (!googleClientId || typeof window === "undefined") return;
+
+    const initGsi = () => {
+      const g = (window as any).google;
+      if (!g?.accounts?.id || !googleBtnContainer) return;
+
+      g.accounts.id.initialize({
+        client_id: googleClientId,
+        callback: handleGoogleCredential,
+      });
+
+      g.accounts.id.renderButton(googleBtnContainer, {
+        theme: "outline",
+        size: "large",
+        shape: "rectangular",
+        text: "signin_with",
+        locale: "id",
+        width: 340,
+      });
+      isGoogleReady = true;
+    };
+
+    if ((window as any).google?.accounts?.id) {
+      initGsi();
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    script.onload = initGsi;
+    script.onerror = () => {
+      // Offline / tidak dapat menjangkau server Google — login NIP tetap tersedia
+      isGoogleReady = false;
+    };
+    document.head.appendChild(script);
+  });
 
   async function handleLogin(e: SubmitEvent) {
     e.preventDefault();
@@ -21,11 +89,7 @@
 
     const success = await auth.login(nip.trim(), password);
     if (success) {
-      if (auth.isAdmin) {
-        window.location.href = "/admin/dashboard";
-      } else {
-        window.location.href = "/participant/dashboard";
-      }
+      redirectAfterLogin();
     } else {
       formError = auth.error || "Kombinasi NIP dan kata sandi tidak valid.";
     }
@@ -101,6 +165,20 @@
         {auth.isLoading ? "Memverifikasi Kredensial..." : "Masuk ke Sistem"}
       </Button>
     </form>
+
+    {#if googleClientId}
+      <div class="sso-divider">
+        <span>atau masuk dengan akun Google terdaftar</span>
+      </div>
+      <div class="google-sso-wrapper">
+        <div bind:this={googleBtnContainer} class="google-btn-slot"></div>
+        {#if !isGoogleReady}
+          <p class="google-offline-hint">
+            Memuat tombol Google Sign-In... (pastikan perangkat terhubung ke internet)
+          </p>
+        {/if}
+      </div>
+    {/if}
 
     {#snippet footer()}
       <div class="quick-login-section">
@@ -213,6 +291,46 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
+  }
+
+  .sso-divider {
+    display: flex;
+    align-items: center;
+    text-align: center;
+    margin: var(--space-5) 0 var(--space-3);
+    color: var(--color-text-subtle);
+    font-size: var(--font-size-xs);
+  }
+
+  .sso-divider::before,
+  .sso-divider::after {
+    content: "";
+    flex: 1;
+    border-bottom: 1px solid var(--color-border-default);
+  }
+
+  .sso-divider span {
+    padding: 0 var(--space-3);
+  }
+
+  .google-sso-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+  }
+
+  .google-btn-slot {
+    display: flex;
+    justify-content: center;
+    min-height: 44px;
+  }
+
+  .google-offline-hint {
+    font-size: 11px;
+    color: var(--color-text-subtle);
+    margin: 0;
   }
 
   .quick-login-section {

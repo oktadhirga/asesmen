@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeAll } from "bun:test";
+import { describe, it, expect, beforeAll, spyOn } from "bun:test";
 import { Elysia } from "elysia";
 import { authRoute } from "../../../src/modules/auth/auth.route";
+import { AuthService } from "../../../src/modules/auth/auth.service";
 import { authPlugin, requireAdmin, requireAuth } from "../../../src/modules/auth/auth.guard";
 import { seedDatabase } from "../../../src/db/seed";
 
@@ -204,6 +205,81 @@ describe("Modul Auth — TDD Tahap 3 (Issue #1)", () => {
       expect(response.status).toBe(200);
       const json = (await response.json()) as any;
       expect(json.message).toBe("Welcome Admin");
+    });
+  });
+
+  describe("POST /api/auth/google (Google SSO)", () => {
+    it("should authenticate user and return JWT when Google ID token is valid and email matches unique user", async () => {
+      const spy = spyOn(AuthService, "verifyGoogleIdToken").mockResolvedValueOnce({
+        email: "ahmad.pratama@asn.go.id",
+        email_verified: true,
+        aud: "mock-client-id",
+        sub: "google-sub-123",
+        name: "Ahmad Pratama",
+      });
+
+      const response = await app.handle(
+        new Request("http://localhost/api/auth/google", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ credential: "mock-valid-google-token" }),
+        })
+      );
+
+      spy.mockRestore();
+
+      expect(response.status).toBe(200);
+      const json = (await response.json()) as any;
+      expect(json.success).toBe(true);
+      expect(json.token).toBeDefined();
+      expect(json.user.nip).toBe("199505122020121002");
+      expect(json.user.email).toBe("ahmad.pratama@asn.go.id");
+      expect(json.user.password_hash).toBeUndefined();
+    });
+
+    it("should reject Google SSO with 401 when email is not registered in system", async () => {
+      const spy = spyOn(AuthService, "verifyGoogleIdToken").mockResolvedValueOnce({
+        email: "belum.terdaftar@gmail.com",
+        email_verified: true,
+        aud: "mock-client-id",
+        sub: "google-sub-456",
+      });
+
+      const response = await app.handle(
+        new Request("http://localhost/api/auth/google", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ credential: "mock-unregistered-token" }),
+        })
+      );
+
+      spy.mockRestore();
+
+      expect(response.status).toBe(401);
+      const json = (await response.json()) as any;
+      expect(json.success).toBe(false);
+      expect(json.message).toContain("belum terdaftar");
+    });
+
+    it("should reject Google SSO with 401 when Google token verification fails", async () => {
+      const spy = spyOn(AuthService, "verifyGoogleIdToken").mockRejectedValueOnce(
+        new Error("Token Google tidak valid atau sudah kedaluwarsa.")
+      );
+
+      const response = await app.handle(
+        new Request("http://localhost/api/auth/google", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ credential: "invalid-token" }),
+        })
+      );
+
+      spy.mockRestore();
+
+      expect(response.status).toBe(401);
+      const json = (await response.json()) as any;
+      expect(json.success).toBe(false);
+      expect(json.message).toContain("Token Google tidak valid");
     });
   });
 });

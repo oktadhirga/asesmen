@@ -53,6 +53,21 @@ class AuthState {
     }
   }
 
+  private handleAuthSuccess(res: any, fallbackError: string): boolean {
+    const token = res.data?.token || res.token;
+    const user = res.data?.user || res.user;
+
+    if (res.success && token && user) {
+      this.token = token;
+      this.user = user;
+      ApiClient.setToken(token);
+      return true;
+    }
+
+    this.error = res.message || fallbackError;
+    return false;
+  }
+
   async login(nip: string, password: string): Promise<boolean> {
     this.isLoading = true;
     this.error = null;
@@ -63,20 +78,27 @@ class AuthState {
         password,
       });
 
-      const token = res.data?.token || res.token;
-      const user = res.data?.user || res.user;
-
-      if (res.success && token && user) {
-        this.token = token;
-        this.user = user;
-        ApiClient.setToken(token);
-        return true;
-      } else {
-        this.error = res.message || "Kombinasi NIP dan password tidak sesuai.";
-        return false;
-      }
+      return this.handleAuthSuccess(res, "Kombinasi NIP dan password tidak sesuai.");
     } catch (err: any) {
       this.error = err.message || "Gagal melakukan proses masuk.";
+      return false;
+    } finally {
+      this.isLoading = false;
+    }
+  }
+
+  async loginWithGoogle(credential: string): Promise<boolean> {
+    this.isLoading = true;
+    this.error = null;
+
+    try {
+      const res = await ApiClient.post<any>("/auth/google", {
+        credential,
+      });
+
+      return this.handleAuthSuccess(res, "Autentikasi dengan akun Google gagal.");
+    } catch (err: any) {
+      this.error = err.message || "Gagal masuk menggunakan akun Google.";
       return false;
     } finally {
       this.isLoading = false;

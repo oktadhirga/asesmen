@@ -48,6 +48,17 @@ export const users = mysqlTable(
     unit_kerja: varchar("unit_kerja", { length: 255 }),
     unit_kerja_id: varchar("unit_kerja_id", { length: 50 }),
     jenjang_jabatan_id: int("jenjang_jabatan_id"),
+    tempat_lahir: varchar("tempat_lahir", { length: 100 }),
+    tanggal_lahir: varchar("tanggal_lahir", { length: 20 }),
+    jenis_kelamin: varchar("jenis_kelamin", { length: 10 }),
+    pangkat: varchar("pangkat", { length: 100 }),
+    golongan: varchar("golongan", { length: 50 }),
+    tmt_golongan: varchar("tmt_golongan", { length: 20 }),
+    tmt_jabatan: varchar("tmt_jabatan", { length: 20 }),
+    rumpun: varchar("rumpun", { length: 100 }),
+    tingkat_pendidikan: varchar("tingkat_pendidikan", { length: 50 }),
+    pendidikan: varchar("pendidikan", { length: 255 }),
+    masa_kerja: varchar("masa_kerja", { length: 100 }),
     created_at: timestamp("created_at").defaultNow(),
   },
   (table) => [
@@ -61,6 +72,7 @@ export const users = mysqlTable(
       columns: [table.unit_kerja_id],
       foreignColumns: [unitKerja.id],
     }),
+    index("idx_users_email").on(table.email),
   ]
 );
 

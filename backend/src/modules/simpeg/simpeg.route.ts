@@ -78,7 +78,11 @@ export const simpegRoute = new Elysia()
             } else {
               const page = body && (body as any).page ? Number((body as any).page) : 1;
               const limit = body && (body as any).limit ? Number((body as any).limit) : 50;
-              const fetchRes = await SimpegService.fetchFromSimpeg({ page, limit });
+              const offset =
+                body && (body as any).offset !== undefined
+                  ? Number((body as any).offset)
+                  : undefined;
+              const fetchRes = await SimpegService.fetchFromSimpeg({ page, limit, offset });
               pegawaiList = fetchRes.items;
               totalAvailable = fetchRes.total_count;
             }
@@ -106,6 +110,7 @@ export const simpegRoute = new Elysia()
             t.Object({
               page: t.Optional(t.Number()),
               limit: t.Optional(t.Number()),
+              offset: t.Optional(t.Number()),
               mockData: t.Optional(t.Array(t.Any())),
             })
           ),

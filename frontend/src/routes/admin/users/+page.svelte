@@ -212,7 +212,7 @@
   let isSimpegModalOpen = $state(false);
   let isSyncingSimpeg = $state(false);
   let stopSyncRequested = $state(false);
-  let totalAvailableSimpeg = $state(9778);
+  let totalAvailableSimpeg = $state(4806);
   let processedCount = $state(0);
   let insertedCount = $state(0);
   let updatedCount = $state(0);
@@ -222,7 +222,7 @@
   let simpegError = $state<string | null>(null);
   let isSyncCompleted = $state(false);
 
-  const BATCH_CHUNK_SIZE = 200;
+  const BATCH_CHUNK_SIZE = 50;
 
   async function openSimpegModal() {
     isSimpegModalOpen = true;
@@ -243,7 +243,7 @@
         totalAvailableSimpeg = res.data.total_available;
       }
     } catch {
-      totalAvailableSimpeg = 9778;
+      totalAvailableSimpeg = 4806;
     }
   }
 
@@ -273,7 +273,7 @@
           errors: string[];
           total_available?: number;
         }>("/simpeg/sync", {
-          page: currentBatchPage,
+          offset: processedCount,
           limit: BATCH_CHUNK_SIZE,
         });
 
@@ -296,10 +296,6 @@
           }
 
           currentBatchPage++;
-
-          if (fetched < BATCH_CHUNK_SIZE) {
-            break;
-          }
         } else {
           simpegError = res.message || "Gagal menarik batch data dari SIMPEG.";
           break;
@@ -966,8 +962,8 @@
 >
   <div class="simpeg-modal-content">
     <p class="simpeg-info-text">
-      Fitur ini akan menarik data pegawai dari API resmi SIMPEG BKPSDM Trenggalek (<code
-        >https://bkdtrenggalek.net/api_tes/pegawai</code
+      Fitur ini akan menarik data pegawai dari API resmi Asesmen SIMPEG BKPSDM Trenggalek (<code
+        >api_asesmen/pns_asesmen</code
       >) dan memetakan secara otomatis ke
       <strong>14 Jenjang Jabatan PermenPANRB No. 38 Tahun 2017</strong>.
     </p>
@@ -993,7 +989,7 @@
         </div>
         <div class="server-meta-item">
           <span class="meta-label">Metode Sinkronisasi:</span>
-          <span class="meta-value">1-Klik Bertahap (Chunking 100/batch)</span>
+          <span class="meta-value">1-Klik Bertahap (Chunking 50/batch)</span>
         </div>
       </div>
     </div>
