@@ -4,23 +4,42 @@ import {
   sessionParticipants,
   participantAnswers,
   questions,
+  questionOptions,
   competencies,
+  competencyIndicators,
   users,
   jenjangJabatan,
   standarKompetensiJabatan,
+  libNarasiKb,
+  libGambaran,
+  libSaran,
 } from "../../db/schema";
-import { eq, sql, asc, desc } from "drizzle-orm";
+import { eq, and, asc, desc } from "drizzle-orm";
+import {
+  NormService,
+  COMP_KODE_TO_SINGKATAN,
+  type ModeJpm,
+} from "../norm/norm.service";
 
 export interface RadarDimensionItem {
   id?: number;
   competency_id?: number;
   kode: string;
+  singkatan?: string;
   nama: string;
+  deskripsi?: string | null;
   kategori: "MANAJERIAL" | "SOSIO_KULTURAL";
   skor: number;
   standar: number;
   gap: number;
   persentase_pemenuhan: number;
+  memenuhi?: boolean;
+  kb_pattern?: string;
+  n_memenuhi?: number;
+  total_kb?: number;
+  tingkat_t?: number;
+  indicator_scores?: number[];
+  narasi?: string | null;
 }
 
 export class ReportsService {
@@ -31,10 +50,16 @@ export class ReportsService {
   }
 
   /**
-   * Helper konversi kategori kelulusan ke label teks resmi PermenPANRB
+   * Helper konversi kategori kelulusan/JPM ke label teks resmi
    */
-  static getKategoriLabel(kategori: "MS" | "MMS" | "KMS" | null): string {
+  static getKategoriLabel(kategori: string | null): string {
     switch (kategori) {
+      case "OPTIMAL":
+        return "Optimal";
+      case "CUKUP_OPTIMAL":
+        return "Cukup Optimal";
+      case "KURANG_OPTIMAL":
+        return "Kurang Optimal";
       case "MS":
         return "Memenuhi Syarat";
       case "MMS":
@@ -117,6 +142,7 @@ export class ReportsService {
           durasi_menit: assessmentSessions.durasi_menit,
           status: assessmentSessions.status,
           tujuan_asesmen: assessmentSessions.tujuan_asesmen,
+          mode_jpm: assessmentSessions.mode_jpm,
           target_jenjang_id: assessmentSessions.target_jenjang_id,
           target_jenjang: jenjangJabatan.kode,
         })
@@ -166,6 +192,7 @@ export class ReportsService {
           durasi_menit: assessmentSessions.durasi_menit,
           status: assessmentSessions.status,
           tujuan_asesmen: assessmentSessions.tujuan_asesmen,
+          mode_jpm: assessmentSessions.mode_jpm,
           target_jenjang_id: assessmentSessions.target_jenjang_id,
           target_jenjang: jenjangJabatan.kode,
         })
@@ -243,14 +270,29 @@ export class ReportsService {
           bobot_diperoleh: participantAnswers.bobot_diperoleh,
           is_ragu: participantAnswers.is_ragu,
           competency_id: questions.competency_id,
+          indicator_id: questions.indicator_id,
+          target_level: questions.target_level,
+          nomor_indikator: competencyIndicators.nomor_indikator,
         })
         .from(participantAnswers)
         .innerJoin(questions, eq(participantAnswers.question_id, questions.id))
+        .leftJoin(
+          competencyIndicators,
+          eq(questions.indicator_id, competencyIndicators.id)
+        )
         .where(eq(participantAnswers.session_participant_id, participantId));
     }
 
-    // 5. Kelompokkan skor berdasarkan dimensi kompetensi
+    const normConfig = await NormService.getNormConfig();
+    const hasIndicatorNorm = answers.some((a) => a.indicator_id != null);
+
+    // 5. Kelompokkan skor berdasarkan dimensi kompetensi (& indikator jika tersedia)
     const compScoresMap = new Map<number, { totalScore: number; count: number }>();
+    const compIndicatorMap = new Map<
+      number,
+      Map<number, { nomor_indikator: string; score: number; level: number }>
+    >();
+
     for (const ans of answers) {
       if (!ans.competency_id) continue;
       const current = compScoresMap.get(ans.competency_id) || {
@@ -260,26 +302,179 @@ export class ReportsService {
       current.totalScore += ans.bobot_diperoleh;
       current.count += 1;
       compScoresMap.set(ans.competency_id, current);
+
+      if (ans.indicator_id) {
+        if (!compIndicatorMap.has(ans.competency_id)) {
+          compIndicatorMap.set(ans.competency_id, new Map());
+        }
+        const indMap = compIndicatorMap.get(ans.competency_id)!;
+        const indEntry = indMap.get(ans.indicator_id) || {
+          nomor_indikator: String(ans.nomor_indikator || "1.1"),
+          score: 0,
+          level: Number(ans.target_level || 1),
+        };
+        indEntry.score += Number(ans.bobot_diperoleh || 0);
+        indMap.set(ans.indicator_id, indEntry);
+      }
     }
 
-    // 6. Bangun data dimensi untuk Radar Chart & kalkulasi rata-rata per dimensi
+    // Ambil library narasi, gambaran, dan saran jika mode penormaan KB aktif
+    const narasiMap = new Map<string, string>();
+    const gambaranMap = new Map<string, string>();
+    const saranByCompMap = new Map<number, any[]>();
+
+    if (hasIndicatorNorm && this.dbInstance.select) {
+      try {
+        const narasiRows = await this.dbInstance.select().from(libNarasiKb);
+        for (const nr of narasiRows) {
+          narasiMap.set(`${nr.level}|${nr.kunci}`, nr.narasi);
+        }
+        const gambaranRows = await this.dbInstance.select().from(libGambaran);
+        for (const gr of gambaranRows) {
+          gambaranMap.set(`${gr.level}|${gr.kunci}`, gr.narasi);
+        }
+        const saranRows = await this.dbInstance
+          .select()
+          .from(libSaran)
+          .orderBy(asc(libSaran.id));
+        for (const sr of saranRows) {
+          const list = saranByCompMap.get(sr.competency_id) || [];
+          list.push(sr);
+          saranByCompMap.set(sr.competency_id, list);
+        }
+      } catch {
+        // Abaikan pada mock DB
+      }
+    }
+
+    // 6. Bangun data dimensi untuk Radar Chart & kalkulasi skor penormaan
     const radarData: RadarDimensionItem[] = [];
+    const saranPengembangan: any[] = [];
+    const memenuhiBySingkatan = new Map<string, number>();
     let sumSkorDimensi = 0;
     let sumStandarDimensi = 0;
     let rawTotalScore = 0;
 
     for (const comp of allCompetencies) {
       const stat = compScoresMap.get(comp.id);
-      const skorRataRata =
-        stat && stat.count > 0 ? Number((stat.totalScore / stat.count).toFixed(2)) : 0;
-
-      // Standar dinamis dari SKJ jika ada, fallback ke bobot_standar kompetensi atau 3.0
+      const singkatan = COMP_KODE_TO_SINGKATAN[comp.kode] || comp.kode;
       const dynamicLevel = standardsMap.get(comp.id);
-      const standar = dynamicLevel !== undefined ? Number(dynamicLevel) : Number(comp.bobot_standar || 3.0);
+      const standar = hasIndicatorNorm
+        ? dynamicLevel !== undefined
+          ? Number(dynamicLevel)
+          : 1
+        : dynamicLevel !== undefined
+          ? Number(dynamicLevel)
+          : Number(comp.bobot_standar || 3.0);
 
-      const gap = Number((skorRataRata - standar).toFixed(2));
+      let skorKompetensi = 0;
+      let normMeta: Partial<RadarDimensionItem> = {};
+
+      if (hasIndicatorNorm) {
+        const indMap = compIndicatorMap.get(comp.id);
+        const sortedIndicators = indMap
+          ? Array.from(indMap.entries()).sort((a, b) =>
+              a[1].nomor_indikator.localeCompare(b[1].nomor_indikator, undefined, {
+                numeric: true,
+              })
+            )
+          : [];
+        const indicatorScores = sortedIndicators.map(([, v]) => v.score);
+        const questionLevel = sortedIndicators[0]?.[1].level || 1;
+
+        const normRes = NormService.calculateCompetencyNormScore(
+          indicatorScores.length > 0 ? indicatorScores : [0, 0, 0],
+          questionLevel,
+          normConfig.params,
+          normConfig.levelOffsetsMap
+        );
+
+        skorKompetensi = normRes.skor_capaian;
+        const kunciNarasi = `${singkatan}|${normRes.kb_pattern}`;
+        const narasiText =
+          narasiMap.get(`${questionLevel}|${kunciNarasi}`) ||
+          narasiMap.get(`1|${kunciNarasi}`) ||
+          null;
+
+        memenuhiBySingkatan.set(singkatan, normRes.memenuhi ? 1 : 0);
+
+        normMeta = {
+          singkatan,
+          deskripsi: comp.deskripsi || null,
+          memenuhi: normRes.memenuhi,
+          kb_pattern: normRes.kb_pattern,
+          n_memenuhi: normRes.n_memenuhi,
+          total_kb: normRes.total_kb,
+          tingkat_t: normRes.tingkat_t,
+          indicator_scores: normRes.indicator_scores,
+          narasi: narasiText,
+        };
+
+        // Susun saran pengembangan (10% Organisasi, 20% Atasan, 70% Ybs) + Tantangan Level 2
+        const allCompSaran = saranByCompMap.get(comp.id) || [];
+        const levelSpecificSaran = allCompSaran.filter(
+          (s: any) => s.level === questionLevel
+        );
+        const compSaranList =
+          levelSpecificSaran.length > 0
+            ? levelSpecificSaran
+            : allCompSaran.filter((s: any) => s.level === 1);
+        const saranOrg: string[] = [];
+        const saranAtasan: string[] = [];
+        const saranYbs: string[] = [];
+        const tantanganOrg: string[] = [];
+        const tantanganAtasan: string[] = [];
+        const tantanganYbs: string[] = [];
+
+        sortedIndicators.forEach(([indId, indVal], idx) => {
+          const isBelow = indVal.score < normConfig.params.ambang_indikator;
+          const matchedSaran =
+            compSaranList.find((s: any) => s.indicator_id === indId) ||
+            compSaranList[idx];
+
+          if (matchedSaran) {
+            if (isBelow) {
+              if (matchedSaran.saran_organisasi)
+                saranOrg.push(matchedSaran.saran_organisasi);
+              if (matchedSaran.saran_atasan)
+                saranAtasan.push(matchedSaran.saran_atasan);
+              if (matchedSaran.saran_ybs) saranYbs.push(matchedSaran.saran_ybs);
+            }
+            if (normRes.memenuhi) {
+              if (matchedSaran.tantangan_organisasi)
+                tantanganOrg.push(matchedSaran.tantangan_organisasi);
+              if (matchedSaran.tantangan_atasan)
+                tantanganAtasan.push(matchedSaran.tantangan_atasan);
+              if (matchedSaran.tantangan_ybs)
+                tantanganYbs.push(matchedSaran.tantangan_ybs);
+            }
+          }
+        });
+
+        saranPengembangan.push({
+          competency_id: comp.id,
+          kode: comp.kode,
+          singkatan,
+          nama: comp.nama,
+          capaian: skorKompetensi,
+          memenuhi: normRes.memenuhi,
+          saran_organisasi: saranOrg,
+          saran_atasan: saranAtasan,
+          saran_ybs: saranYbs,
+          tantangan_organisasi: tantanganOrg,
+          tantangan_atasan: tantanganAtasan,
+          tantangan_ybs: tantanganYbs,
+        });
+      } else {
+        skorKompetensi =
+          stat && stat.count > 0
+            ? Number((stat.totalScore / stat.count).toFixed(2))
+            : 0;
+      }
+
+      const gap = Number((skorKompetensi - standar).toFixed(2));
       const pemenuhan =
-        standar > 0 ? Number(((skorRataRata / standar) * 100).toFixed(2)) : 0;
+        standar > 0 ? Number(((skorKompetensi / standar) * 100).toFixed(2)) : 0;
 
       radarData.push({
         id: comp.id,
@@ -287,18 +482,45 @@ export class ReportsService {
         kode: comp.kode,
         nama: comp.nama,
         kategori: comp.kategori,
-        skor: skorRataRata,
+        skor: skorKompetensi,
         standar,
         gap,
         persentase_pemenuhan: pemenuhan,
+        ...normMeta,
       });
 
-      sumSkorDimensi += skorRataRata;
+      sumSkorDimensi += skorKompetensi;
       sumStandarDimensi += standar;
       if (stat) {
         rawTotalScore += stat.totalScore;
       }
     }
+
+    // 6b. Susun 3 Klaster Gambaran Umum
+    const gambaranUmum = hasIndicatorNorm
+      ? [
+          {
+            klaster_kode: "K1",
+            klaster_nama: "SIKAP DAN PERILAKU",
+            kunci: `K1|${memenuhiBySingkatan.get("INT") ?? 0}${memenuhiBySingkatan.get("KM") ?? 0}${memenuhiBySingkatan.get("PB") ?? 0}`,
+          },
+          {
+            klaster_kode: "K2",
+            klaster_nama: "PENYELESAIAN TUGAS",
+            kunci: `K2|${memenuhiBySingkatan.get("OPH") ?? 0}${memenuhiBySingkatan.get("PP") ?? 0}${memenuhiBySingkatan.get("KS") ?? 0}`,
+          },
+          {
+            klaster_kode: "K3",
+            klaster_nama: "KEPEMIMPINAN",
+            kunci: `K3|${memenuhiBySingkatan.get("MP") ?? 0}${memenuhiBySingkatan.get("PK") ?? 0}${memenuhiBySingkatan.get("PDOL") ?? 0}`,
+          },
+        ].map((k) => ({
+          ...k,
+          narasi:
+            gambaranMap.get(`1|${k.kunci}`) ||
+            null,
+        }))
+      : [];
 
     // 7. Kalkulasi JPM (Jumlah Pemenuhan Standar)
     const jpmPercentage =
@@ -306,15 +528,17 @@ export class ReportsService {
         ? Number(((sumSkorDimensi / sumStandarDimensi) * 100).toFixed(2))
         : 0;
 
-    // 8. Tentukan Kategori Kelulusan
-    let kategoriKelulusan: "MS" | "MMS" | "KMS";
-    if (jpmPercentage >= 80.0) {
-      kategoriKelulusan = "MS";
-    } else if (jpmPercentage >= 68.0) {
-      kategoriKelulusan = "MMS";
-    } else {
-      kategoriKelulusan = "KMS";
-    }
+    // 8. Tentukan Kategori JPM sesuai mode_jpm sesi (PROYEKSI vs PENGISIAN_JABATAN)
+    const modeJpm: ModeJpm =
+      session?.mode_jpm === "PENGISIAN_JABATAN"
+        ? "PENGISIAN_JABATAN"
+        : "PROYEKSI";
+    const jpmCat = NormService.determineJpmCategory(
+      jpmPercentage,
+      modeJpm,
+      normConfig.params
+    );
+    const kategoriKelulusan = jpmCat.kode;
 
     // 9. Update database session_participants jika update tersedia
     if (this.dbInstance.update) {
@@ -334,10 +558,13 @@ export class ReportsService {
 
     const summaryData = {
       total_score: rawTotalScore,
+      total_capaian: Number(sumSkorDimensi.toFixed(2)),
+      total_standar: Number(sumStandarDimensi.toFixed(2)),
       max_possible_score: allCompetencies.length * 4,
       jpm_percentage: jpmPercentage,
+      mode_jpm: modeJpm,
       kategori_kelulusan: kategoriKelulusan,
-      kategori_label: ReportsService.getKategoriLabel(kategoriKelulusan),
+      kategori_label: jpmCat.label,
       total_answered: answers.length,
     };
 
@@ -360,15 +587,20 @@ export class ReportsService {
         judul: session?.judul,
         kode_sesi: session?.kode_sesi,
         durasi_menit: session?.durasi_menit,
+        tujuan_asesmen: session?.tujuan_asesmen,
+        mode_jpm: modeJpm,
         target_jenjang: session?.target_jenjang || "-",
       },
       total_score: rawTotalScore,
       jpm_percentage: jpmPercentage,
+      mode_jpm: modeJpm,
       kategori_kelulusan: kategoriKelulusan,
-      kategori_label: ReportsService.getKategoriLabel(kategoriKelulusan),
+      kategori_label: jpmCat.label,
       summary: summaryData,
       radar: radarData,
       radar_chart: radarData,
+      gambaran_umum: gambaranUmum,
+      saran_pengembangan: saranPengembangan,
     };
   }
 
@@ -384,6 +616,7 @@ export class ReportsService {
       .select({
         id: sessionParticipants.id,
         user_id: sessionParticipants.user_id,
+        is_approved: sessionParticipants.is_approved,
       })
       .from(sessionParticipants)
       .where(eq(sessionParticipants.id, participantId))
@@ -395,6 +628,12 @@ export class ReportsService {
 
     if (user.role !== "ADMIN" && part.user_id !== user.id) {
       throw new Error("Akses ditolak: Anda tidak memiliki akses ke laporan peserta ini.");
+    }
+
+    if (user.role !== "ADMIN" && !part.is_approved) {
+      throw new Error(
+        "Akses ditolak: Hasil asesmen Anda sedang dalam proses verifikasi oleh Tim Asesor BKPSDM. Mohon menunggu pengumuman resmi."
+      );
     }
 
     return await this.calculateParticipantReport(participantId);
@@ -426,6 +665,8 @@ export class ReportsService {
         total_score: sessionParticipants.total_score,
         jpm_percentage: sessionParticipants.jpm_percentage,
         kategori_kelulusan: sessionParticipants.kategori_kelulusan,
+        is_approved: sessionParticipants.is_approved,
+        approved_at: sessionParticipants.approved_at,
         tab_switch_count: sessionParticipants.tab_switch_count,
         waktu_submit: sessionParticipants.waktu_submit,
         user: {
@@ -458,6 +699,8 @@ export class ReportsService {
         total_score: sessionParticipants.total_score,
         jpm_percentage: sessionParticipants.jpm_percentage,
         kategori_kelulusan: sessionParticipants.kategori_kelulusan,
+        is_approved: sessionParticipants.is_approved,
+        approved_at: sessionParticipants.approved_at,
         tab_switch_count: sessionParticipants.tab_switch_count,
         waktu_submit: sessionParticipants.waktu_submit,
         user: {
@@ -479,16 +722,25 @@ export class ReportsService {
     const totalPeserta = updatedParticipants.length;
     const completedList = updatedParticipants.filter((p: any) => p.status === "SELESAI");
     const totalSelesai = completedList.length;
+    const totalApproved = completedList.filter((p: any) => Boolean(p.is_approved)).length;
 
     let sumJpm = 0;
-    const distribusi = { MS: 0, MMS: 0, KMS: 0 };
+    const distribusi: Record<string, number> = {
+      OPTIMAL: 0,
+      CUKUP_OPTIMAL: 0,
+      KURANG_OPTIMAL: 0,
+      MS: 0,
+      MMS: 0,
+      KMS: 0,
+    };
 
     for (const p of completedList) {
       const val = Number((p as any).jpm_percentage || 0);
       sumJpm += val;
-      if ((p as any).kategori_kelulusan === "MS") distribusi.MS++;
-      else if ((p as any).kategori_kelulusan === "MMS") distribusi.MMS++;
-      else if ((p as any).kategori_kelulusan === "KMS") distribusi.KMS++;
+      const kat = (p as any).kategori_kelulusan;
+      if (kat && distribusi[kat] !== undefined) {
+        distribusi[kat]++;
+      }
     }
 
     const rataRataJpm =
@@ -507,6 +759,8 @@ export class ReportsService {
       jpm_percentage: Number(p.jpm_percentage || 0),
       kategori_kelulusan: p.kategori_kelulusan,
       kategori_label: ReportsService.getKategoriLabel(p.kategori_kelulusan as any),
+      is_approved: Boolean(p.is_approved),
+      approved_at: p.approved_at,
       tab_switch_count: p.tab_switch_count,
       waktu_submit: p.waktu_submit,
     }));
@@ -517,11 +771,13 @@ export class ReportsService {
         judul: session.judul,
         kode_sesi: session.kode_sesi,
         durasi_menit: session.durasi_menit,
+        mode_jpm: session.mode_jpm,
         status: session.status,
       },
       summary: {
         total_peserta: totalPeserta,
         total_selesai: totalSelesai,
+        total_approved: totalApproved,
         rata_rata_jpm: rataRataJpm,
         distribusi_kelulusan: distribusi,
       },
@@ -538,5 +794,197 @@ export class ReportsService {
 
   async recalculateParticipantScore(participantId: number) {
     return await this.calculateParticipantReport(participantId);
+  }
+
+  /**
+   * Menyetujui (Approve) dan merilis hasil asesmen peserta agar dapat dilihat peserta
+   */
+  static async approveParticipant(participantId: number, approve: boolean = true) {
+    const [part] = await db
+      .select({ id: sessionParticipants.id, status: sessionParticipants.status })
+      .from(sessionParticipants)
+      .where(eq(sessionParticipants.id, participantId))
+      .limit(1);
+
+    if (!part) {
+      throw new Error("Data peserta tidak ditemukan.");
+    }
+    if (part.status !== "SELESAI") {
+      throw new Error("Peserta belum menyelesaikan ujian.");
+    }
+
+    if (approve) {
+      await this.calculateParticipantReport(participantId);
+    }
+
+    const approvedAt = approve ? new Date() : null;
+    await db
+      .update(sessionParticipants)
+      .set({
+        is_approved: approve,
+        approved_at: approvedAt,
+      })
+      .where(eq(sessionParticipants.id, participantId));
+
+    return {
+      participant_id: participantId,
+      is_approved: approve,
+      approved_at: approvedAt,
+    };
+  }
+
+  /**
+   * Approve massal seluruh peserta yang sudah SELESAI pada suatu sesi
+   */
+  static async approveSessionAll(sessionId: number) {
+    const rows = await db
+      .select({ id: sessionParticipants.id })
+      .from(sessionParticipants)
+      .where(
+        and(
+          eq(sessionParticipants.session_id, sessionId),
+          eq(sessionParticipants.status, "SELESAI")
+        )
+      );
+
+    const now = new Date();
+    for (const r of rows) {
+      await this.calculateParticipantReport(r.id);
+      await db
+        .update(sessionParticipants)
+        .set({ is_approved: true, approved_at: now })
+        .where(eq(sessionParticipants.id, r.id));
+    }
+
+    return {
+      session_id: sessionId,
+      total_approved: rows.length,
+      approved_at: now,
+    };
+  }
+
+  /**
+   * Mengambil rincian seluruh jawaban peserta per butir soal untuk analisis Admin
+   */
+  static async getParticipantAnswersDetail(participantId: number) {
+    const [part] = await db
+      .select({
+        id: sessionParticipants.id,
+        status: sessionParticipants.status,
+        is_approved: sessionParticipants.is_approved,
+        waktu_submit: sessionParticipants.waktu_submit,
+        total_score: sessionParticipants.total_score,
+        jpm_percentage: sessionParticipants.jpm_percentage,
+        kategori_kelulusan: sessionParticipants.kategori_kelulusan,
+        nip: users.nip,
+        nama: users.nama,
+        jabatan: users.jabatan,
+        unit_kerja: users.unit_kerja,
+      })
+      .from(sessionParticipants)
+      .leftJoin(users, eq(sessionParticipants.user_id, users.id))
+      .where(eq(sessionParticipants.id, participantId))
+      .limit(1);
+
+    if (!part) {
+      throw new Error("Data peserta tidak ditemukan.");
+    }
+
+    const rows = await db
+      .select({
+        answer_id: participantAnswers.id,
+        question_id: questions.id,
+        kode_soal: questions.kode_soal,
+        target_level: questions.target_level,
+        skenario_kasus: questions.skenario_kasus,
+        kompetensi_kode: competencies.kode,
+        kompetensi_nama: competencies.nama,
+        nomor_indikator: competencyIndicators.nomor_indikator,
+        deskripsi_indikator: competencyIndicators.deskripsi_indikator,
+        opsi_label: questionOptions.label,
+        opsi_teks: questionOptions.teks_opsi,
+        bobot_diperoleh: participantAnswers.bobot_diperoleh,
+        is_ragu: participantAnswers.is_ragu,
+        updated_at: participantAnswers.updated_at,
+      })
+      .from(participantAnswers)
+      .innerJoin(questions, eq(participantAnswers.question_id, questions.id))
+      .leftJoin(competencies, eq(questions.competency_id, competencies.id))
+      .leftJoin(
+        competencyIndicators,
+        eq(questions.indicator_id, competencyIndicators.id)
+      )
+      .leftJoin(
+        questionOptions,
+        eq(participantAnswers.selected_option_id, questionOptions.id)
+      )
+      .where(eq(participantAnswers.session_participant_id, participantId))
+      .orderBy(
+        asc(competencies.kode),
+        asc(competencyIndicators.nomor_indikator),
+        asc(questions.id)
+      );
+
+    return {
+      participant: part,
+      total_answers: rows.length,
+      answers: rows,
+    };
+  }
+
+  /**
+   * Mengambil rekapitulasi nilai lengkap (termasuk 9 dimensi kompetensi) seluruh peserta dalam 1 sesi
+   */
+  static async getSessionScoresExport(sessionId: number) {
+    const sessionReport = await this.getSessionReport(sessionId);
+    const rows = [];
+
+    for (const p of sessionReport.participants) {
+      let dimScores: Record<string, number> = {};
+      let totalCapaian = 0;
+      let totalStandar = 0;
+
+      if (p.status === "SELESAI") {
+        const detail = await this.calculateParticipantReport(p.id);
+        totalCapaian = detail.summary.total_capaian ?? detail.total_score;
+        totalStandar = detail.summary.total_standar ?? detail.summary.max_possible_score;
+        for (const d of detail.radar) {
+          const key = d.singkatan || COMP_KODE_TO_SINGKATAN[d.kode] || d.kode;
+          dimScores[key] = d.skor;
+        }
+      }
+
+      rows.push({
+        peringkat: p.peringkat,
+        participant_id: p.id,
+        nip: p.nip,
+        nama: p.nama,
+        jabatan: p.jabatan,
+        unit_kerja: p.instansi,
+        jenjang_jabatan: p.jenjang_jabatan,
+        status: p.status,
+        is_approved: p.is_approved,
+        INT: dimScores["INT"] ?? 0,
+        KS: dimScores["KS"] ?? 0,
+        KM: dimScores["KM"] ?? 0,
+        OPH: dimScores["OPH"] ?? 0,
+        PP: dimScores["PP"] ?? 0,
+        PDOL: dimScores["PDOL"] ?? 0,
+        MP: dimScores["MP"] ?? 0,
+        PK: dimScores["PK"] ?? 0,
+        PB: dimScores["PB"] ?? 0,
+        total_capaian: totalCapaian,
+        total_standar: totalStandar,
+        jpm_percentage: p.jpm_percentage,
+        kategori_kelulusan: p.kategori_kelulusan,
+        kategori_label: p.kategori_label,
+      });
+    }
+
+    return {
+      session: sessionReport.session,
+      total: rows.length,
+      rows,
+    };
   }
 }

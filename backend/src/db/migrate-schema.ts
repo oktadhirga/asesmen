@@ -241,6 +241,14 @@ async function runMigration() {
       console.log("Menghapus kolom token_akses dari session_participants (beralih ke token_sesi)...");
       await conn.query("ALTER TABLE session_participants DROP COLUMN token_akses");
     }
+    if (!partColNames.includes("is_approved")) {
+      console.log("Menambahkan kolom is_approved & approved_at ke session_participants...");
+      await conn.query(`
+        ALTER TABLE session_participants
+        ADD COLUMN is_approved tinyint(1) NOT NULL DEFAULT 0,
+        ADD COLUMN approved_at timestamp NULL
+      `);
+    }
 
     // Check test_module_questions pivot table
     console.log("Membuat tabel test_module_questions (pivot M:N paket modul dan butir soal)...");
@@ -275,6 +283,117 @@ async function runMigration() {
     await conn.query(`UPDATE questions SET jenis_tes = 'MANAJERIAL' WHERE jenis_tes IN ('MANAJERIAL_L1', 'MANAJERIAL_L2')`);
     await conn.query(`UPDATE test_modules SET jenis_tes = 'MANAJERIAL' WHERE jenis_tes IN ('MANAJERIAL_L1', 'MANAJERIAL_L2')`);
     await conn.query(`UPDATE session_sub_tests SET jenis_tes = 'MANAJERIAL' WHERE jenis_tes IN ('MANAJERIAL_L1', 'MANAJERIAL_L2')`);
+
+    // --- PENORMAAN SJT & LIBRARY LAPORAN (Tahap 1) ---
+    if (!sessColNames.includes("mode_jpm")) {
+      console.log("Menambahkan kolom mode_jpm ke assessment_sessions...");
+      await conn.query(`
+        ALTER TABLE assessment_sessions
+        ADD COLUMN mode_jpm ENUM('PROYEKSI', 'PENGISIAN_JABATAN') NOT NULL DEFAULT 'PROYEKSI'
+      `);
+    }
+
+    console.log("Mengubah tipe kolom kategori_kelulusan menjadi VARCHAR(50)...");
+    await conn.query(`
+      ALTER TABLE session_participants
+      MODIFY COLUMN kategori_kelulusan VARCHAR(50) NULL
+    `);
+
+    if (!qColNames.includes("indicator_id")) {
+      console.log("Menambahkan kolom indicator_id ke questions...");
+      await conn.query(`
+        ALTER TABLE questions
+        ADD COLUMN indicator_id int NULL,
+        ADD CONSTRAINT fk_q_indicator FOREIGN KEY (indicator_id) REFERENCES competency_indicators (id) ON DELETE SET NULL,
+        ADD INDEX idx_q_indicator (indicator_id)
+      `);
+    }
+
+    console.log("Membuat tabel norm_parameters...");
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS norm_parameters (
+        id int AUTO_INCREMENT PRIMARY KEY,
+        kode varchar(50) NOT NULL UNIQUE,
+        ambang_indikator int NOT NULL DEFAULT 10,
+        ambang_total_tinggi int NOT NULL DEFAULT 23,
+        ambang_total_sedang int NOT NULL DEFAULT 16,
+        skor_dasar decimal(4,2) NOT NULL DEFAULT 0.20,
+        kenaikan_skor decimal(4,2) NOT NULL DEFAULT 0.20,
+        min_indikator_memenuhi int NOT NULL DEFAULT 2,
+        skor_maks_indikator int NOT NULL DEFAULT 12,
+        skor_min_indikator int NOT NULL DEFAULT 3,
+        jpm_proyeksi_optimal decimal(5,2) NOT NULL DEFAULT 90.00,
+        jpm_proyeksi_cukup decimal(5,2) NOT NULL DEFAULT 78.00,
+        jpm_pengisian_ms decimal(5,2) NOT NULL DEFAULT 80.00,
+        jpm_pengisian_mms decimal(5,2) NOT NULL DEFAULT 68.00,
+        updated_at timestamp DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    console.log("Membuat tabel norm_level_offsets...");
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS norm_level_offsets (
+        id int AUTO_INCREMENT PRIMARY KEY,
+        level int NOT NULL UNIQUE,
+        offset_dasar decimal(4,2) NOT NULL,
+        pengali decimal(4,2) NOT NULL DEFAULT 1.00,
+        updated_at timestamp DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    console.log("Membuat tabel lib_narasi_kb...");
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS lib_narasi_kb (
+        id int AUTO_INCREMENT PRIMARY KEY,
+        level int NOT NULL DEFAULT 1,
+        competency_id int NOT NULL,
+        kunci varchar(20) NOT NULL,
+        kombinasi_kb varchar(50) NOT NULL,
+        narasi text NOT NULL,
+        status_kompetensi varchar(50) NOT NULL,
+        updated_at timestamp DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT fk_lnk_competency FOREIGN KEY (competency_id) REFERENCES competencies (id) ON DELETE CASCADE,
+        INDEX idx_lnk_level_kunci (level, kunci)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    console.log("Membuat tabel lib_gambaran...");
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS lib_gambaran (
+        id int AUTO_INCREMENT PRIMARY KEY,
+        level int NOT NULL DEFAULT 1,
+        klaster_kode varchar(10) NOT NULL,
+        klaster_nama varchar(100) NOT NULL,
+        kunci varchar(20) NOT NULL,
+        kombinasi varchar(100) NOT NULL,
+        narasi text NOT NULL,
+        updated_at timestamp DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_lg_level_kunci (level, kunci)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    console.log("Membuat tabel lib_saran...");
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS lib_saran (
+        id int AUTO_INCREMENT PRIMARY KEY,
+        level int NOT NULL DEFAULT 1,
+        competency_id int NOT NULL,
+        indicator_id int NULL,
+        kode_kb varchar(20) NOT NULL,
+        deskripsi_kb text NOT NULL,
+        saran_organisasi text NOT NULL,
+        saran_atasan text NOT NULL,
+        saran_ybs text NOT NULL,
+        tantangan_organisasi text NULL,
+        tantangan_atasan text NULL,
+        tantangan_ybs text NULL,
+        jp int NULL,
+        updated_at timestamp DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT fk_ls_competency FOREIGN KEY (competency_id) REFERENCES competencies (id) ON DELETE CASCADE,
+        CONSTRAINT fk_ls_indicator FOREIGN KEY (indicator_id) REFERENCES competency_indicators (id) ON DELETE SET NULL,
+        INDEX idx_ls_level_kode (level, kode_kb)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
 
     console.log("✅ Migrasi skema database berhasil selesai!");
   } catch (err) {

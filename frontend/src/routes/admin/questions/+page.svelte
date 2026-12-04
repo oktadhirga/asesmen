@@ -66,7 +66,8 @@
   let createJenisTes = $state<JenisTes>("MANAJERIAL");
   let createTipeSoal = $state<TipeSoal>("SJT");
   let createCompetencyId = $state<number>(1);
-  let createTargetLevel = $state<number>(3);
+  let createTargetLevel = $state<number>(1);
+  let createIndicatorId = $state<number | null>(null);
   let createKategoriPotensi = $state<string>("Logika");
   let createRumpunTeknis = $state<string>("");
   let createKasus = $state<string>("");
@@ -84,12 +85,52 @@
   let editJenisTes = $state<JenisTes>("MANAJERIAL");
   let editTipeSoal = $state<TipeSoal>("SJT");
   let editCompetencyId = $state<number>(1);
-  let editTargetLevel = $state<number>(3);
+  let editTargetLevel = $state<number>(1);
+  let editIndicatorId = $state<number | null>(null);
   let editKategoriPotensi = $state<string>("");
   let editRumpunTeknis = $state<string>("");
   let editKasus = $state<string>("");
   let editCorrectOption = $state<string>("A");
   let editOptions = $state<Array<{ label: string; teks: string; bobot: number; is_correct?: boolean }>>([]);
+
+  // Cache Indikator Perilaku (Key Behavior) per kompetensi
+  let indicatorsByComp = $state<Record<number, Array<{ id: number; level: number; nomor_indikator: string; deskripsi_indikator: string }>>>({});
+
+  async function ensureIndicatorsLoaded(compId: number) {
+    if (!compId || indicatorsByComp[compId]) return;
+    try {
+      const res = await ApiClient.get<{ indicators: any[] }>(`/competencies/${compId}/indicators`);
+      if (res.success && res.data?.indicators) {
+        indicatorsByComp = { ...indicatorsByComp, [compId]: res.data.indicators };
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  const createAvailableIndicators = $derived(
+    (indicatorsByComp[createCompetencyId] || []).filter(
+      (i) => Number(i.level) === Number(createTargetLevel)
+    )
+  );
+
+  const editAvailableIndicators = $derived(
+    (indicatorsByComp[editCompetencyId] || []).filter(
+      (i) => Number(i.level) === Number(editTargetLevel)
+    )
+  );
+
+  $effect(() => {
+    if (isCreateModalOpen && activeTab === "MANAJERIAL") {
+      ensureIndicatorsLoaded(createCompetencyId);
+    }
+  });
+
+  $effect(() => {
+    if (isEditModalOpen && editJenisTes === "MANAJERIAL") {
+      ensureIndicatorsLoaded(editCompetencyId);
+    }
+  });
 
   async function loadModules() {
     isLoading = true;
@@ -284,6 +325,7 @@
         payload.jenis_tes = "MANAJERIAL";
         payload.target_level = Number(createTargetLevel);
         payload.competency_id = Number(createCompetencyId);
+        if (createIndicatorId) payload.indicator_id = Number(createIndicatorId);
       } else if (createJenisTes === "POTENSI") {
         payload.kategori_potensi = createKategoriPotensi.trim();
       } else if (createJenisTes === "TEKNIS") {
@@ -311,7 +353,9 @@
     editJenisTes = (q.jenis_tes || "MANAJERIAL") as JenisTes;
     editTipeSoal = (q.tipe_soal || "SJT") as TipeSoal;
     editCompetencyId = q.competency_id || 1;
-    editTargetLevel = q.target_level || 3;
+    editTargetLevel = q.target_level || 1;
+    editIndicatorId = q.indicator_id ?? null;
+    ensureIndicatorsLoaded(editCompetencyId);
     editKategoriPotensi = q.kategori_potensi || "";
     editRumpunTeknis = q.rumpun_teknis || "";
     editKasus = q.skenario_kasus || q.kasus || "";
@@ -377,6 +421,7 @@
         payload.jenis_tes = "MANAJERIAL";
         payload.target_level = Number(editTargetLevel);
         payload.competency_id = Number(editCompetencyId);
+        payload.indicator_id = editIndicatorId ? Number(editIndicatorId) : null;
       } else if (editJenisTes === "POTENSI") {
         payload.kategori_potensi = editKategoriPotensi.trim();
       } else if (editJenisTes === "TEKNIS") {
@@ -1029,6 +1074,16 @@
           </select>
         </div>
       </div>
+
+      <div class="form-group">
+        <label for="modal-create-indicator" class="input-label">Indikator Perilaku / Key Behavior (Level {createTargetLevel}):</label>
+        <select id="modal-create-indicator" bind:value={createIndicatorId} class="select-input full-width">
+          <option value={null}>-- Pilih Key Behavior --</option>
+          {#each createAvailableIndicators as ind}
+            <option value={ind.id}>{ind.nomor_indikator} — {ind.deskripsi_indikator}</option>
+          {/each}
+        </select>
+      </div>
     {:else if activeTab === "POTENSI"}
       <div class="form-row">
         <div class="form-group">
@@ -1182,6 +1237,16 @@
             <option value={5}>Level 5</option>
           </select>
         </div>
+      </div>
+
+      <div class="form-group">
+        <label for="edit-modal-indicator" class="input-label">Indikator Perilaku / Key Behavior (Level {editTargetLevel}):</label>
+        <select id="edit-modal-indicator" bind:value={editIndicatorId} class="select-input full-width">
+          <option value={null}>-- Pilih Key Behavior --</option>
+          {#each editAvailableIndicators as ind}
+            <option value={ind.id}>{ind.nomor_indikator} — {ind.deskripsi_indikator}</option>
+          {/each}
+        </select>
       </div>
     {:else if editJenisTes === "POTENSI"}
       <div class="form-group">

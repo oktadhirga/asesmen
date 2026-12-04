@@ -1560,6 +1560,12 @@ graph TD
     T26 --> T27["Tahap 27: Penyelarasan Landing Page & Eliminasi Total MANAJERIAL_L1/L2"]
     T27 --> T28["Tahap 28: Agent Skills System Hardening & Audit Keamanan Main"]
     T28 --> T29["Tahap 29: API SIMPEG Asesmen Baru, Profil Lengkap & Google SSO"]
+    T29 --> T30["Tahap 30: Skema Penormaan SJT & Seeder Library Laporan"]
+    T30 --> T31["Tahap 31: Engine Skoring SJT, API Penormaan & Integrasi Laporan"]
+    T31 --> T32["Tahap 32: Admin UI Penormaan, Library, Mode JPM & Key Behavior"]
+    T32 --> T33["Tahap 33: Laporan Individu 6 Bagian, JPM Proyeksi/Pengisian & PDF"]
+    T33 --> T34["Tahap 34: Alur Approval Hasil Asesmen & Analisis Jawaban Peserta"]
+    T34 --> T35["Tahap 35: Generate PDF Resmi Laporan Kompetensi (Siap TTE BSrE)"]
 
     style T1 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
     style T8 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
@@ -1581,6 +1587,12 @@ graph TD
     style T27 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
     style T28 fill:#14532d,color:#ffffff,stroke:#22c55e
     style T29 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
+    style T30 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
+    style T31 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
+    style T32 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
+    style T33 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
+    style T34 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
+    style T35 fill:#0b1e3f,color:#d4af37,stroke:#d4af37
 ```
 
 ---
@@ -1608,4 +1620,84 @@ graph TD
   - Verifikasi `POST /api/auth/login` via `nip` + `password`.
   - Verifikasi `POST /api/auth/google` (token valid, email belum terdaftar, token tidak valid).
 
-> **Catatan Fase**: Tahap 1 s.d. 18 mencakup seluruh fondasi sistem CAT asesmen kompetensi ASN, 9 dimensi PermenPANRB 38/2017, kalkulasi JPM dinamis, isolasi soal per target level, dan perapian visual. Tahap 19 menghubungkan aplikasi secara langsung dengan sumber data kepegawaian resmi (API SIMPEG BKD Trenggalek). Tahap 20 menyempurnakan alur operasional penyelenggaraan ujian dengan pendaftaran peserta kolektif berbasis Unit Kerja / OPD. Tahap 21 menstabilkan standarisasi zona waktu WIB (Asia/Jakarta / UTC+7). Tahap 22 mempercepat pencarian kandidat peserta dengan pencarian Nama/NIP instan dan seleksi fleksibel. Tahap 23 s.d. 27 merevolusi aplikasi menjadi platform CAT modern multi-instrumen (Manajerial, Potensi, Teknis) dengan 4-tier modular flow dan sequential exam runner. Tahap 28 memantapkan fondasi sistem dengan audit keamanan dan agent skills resmi sebelum merge ke branch `main`. Tahap 29 memigrasikan integrasi ke API Asesmen baru beserta profil ASN lengkap dan Google OAuth 2.0 SSO.
+---
+
+## Tahap 30 (Fase 1 Penormaan SJT): Skema Database Penormaan & Seeder Library Laporan
+
+### 30.1 Pembaruan Skema Database (`backend/src/db/schema.ts` & `migrate-schema.ts`)
+- **`questions.indicator_id`**: Foreign key ke `competency_indicators.id` untuk mengikat setiap butir soal SJT ke Key Behavior spesifik.
+- **`assessment_sessions.mode_jpm`**: Enum `('PROYEKSI', 'PENGISIAN_JABATAN')` terpisah dari `tujuan_asesmen` untuk menentukan set kategori JPM (`Optimal / Cukup Optimal / Kurang Optimal` vs `MS / MMS / KMS`).
+- **`session_participants.kategori_kelulusan`**: Diubah dari enum `MS/MMS/KMS` menjadi `VARCHAR(50)` agar mendukung kedua set kategori JPM.
+- **Tabel Konfigurasi Penormaan (`norm_parameters`, `norm_level_offsets`)**: Menyimpan parameter ambang batas (`ambang_indikator=10`, `ambang_total_tinggi=23`, `ambang_total_sedang=16`, `skor_dasar=0.20`, `kenaikan_skor=0.20`, `min_indikator_memenuhi=2`), threshold JPM Proyeksi & Pengisian Jabatan, serta aturan offset/pengali skor per level (`offset_dasar = level - 1`, `pengali = 1.00`).
+- **Tabel Library Laporan (`lib_narasi_kb`, `lib_gambaran`, `lib_saran`)**: Menyimpan 72 narasi kombinasi KB, 24 narasi gambaran umum (3 klaster × 8 pola), dan 27 saran pengembangan (10%/20%/70% + tantangan Level 2) dengan dukungan kolom `level` untuk perluasan Level 2–5.
+
+### 30.2 Parser & Seeder Excel (`norm-excel-parser.ts` & `seed-norm.ts`)
+- Mengekstrak sheet `LIB_NARASI_KB` (72), `LIB_GAMBARAN` (24), dan `LIB_SARAN` (27) dari `PENORMAAN_DAN_LIBRARY_LAPORAN_KOMPETENSI.xlsx` dengan dukungan `sharedStrings.xml`.
+- **Test Cases (`backend/tests/utils/norm-excel-parser.test.ts`)**: Verifikasi jumlah baris hasil parsing, penentuan `status_kompetensi`, serta kelengkapan saran dan tantangan Level 2.
+
+---
+
+## Tahap 31 (Fase 2 Penormaan SJT): Engine Skoring SJT, API Penormaan & Integrasi Laporan
+
+### 31.1 Modul `norm` (`backend/src/modules/norm/norm.service.ts` & `norm.route.ts`)
+- **Rumus Penormaan SJT (`NormService.calculateCompetencyNormScore`)**:
+  - Menghitung `n` (jumlah KB dengan skor `>= ambang_indikator`, default `10`) dan `T` (tingkat total 3 KB: `>=23 -> 2`, `16-22 -> 1`, `<16 -> 0`).
+  - Skor dasar Level 1: `1.0` jika `n >= min_indikator_memenuhi` (`2`), atau `skor_dasar + kenaikan_skor * (n + T)`.
+  - Penskalaan per level (`1..5`): `offset_dasar + pengali * skor_level_1` (default `offset_dasar = level - 1`, `pengali = 1.00`), dapat dikonfigurasi Admin.
+- **Kategorisasi JPM (`NormService.determineJpmCategory`)**:
+  - `PROYEKSI` (PerBKN 26/2019): `OPTIMAL (>=90%)`, `CUKUP_OPTIMAL (78%–<90%)`, `KURANG_OPTIMAL (<78%)`.
+  - `PENGISIAN_JABATAN`: `MS (>=80%)`, `MMS (68%–<80%)`, `KMS (<68%)`.
+- **Validasi Modul SJT (`validateSjtModuleCompleteness`)**: Memastikan seluruh soal SJT memiliki `indicator_id` dan tiap dari 27 indikator memiliki tepat 3 soal (total 81 soal).
+- **Endpoints Admin (`/api/norm/*`)**: `GET /config`, `PUT /parameters`, `PUT /level-offsets`, `GET /libraries/:type`, `PUT /libraries/:type/:id`, `GET /validate-module/:moduleId`.
+
+### 31.2 Pembaruan `ReportsService`, `SessionsService`, & `QuestionsService`
+- **`ReportsService.calculateParticipantReport`**: Menggunakan engine penormaan KB jika jawaban terhubung ke `indicator_id`, membandingkan terhadap SKJ `target_level`, dan menyusun `gambaran_umum` (3 klaster), `narasi` per kompetensi (`lib_narasi_kb`), serta `saran_pengembangan` (10%/20%/70% + Tantangan Level 2 dari `lib_saran`).
+- **`SessionsService` & `QuestionsService`**: Mendukung `mode_jpm` pada sesi asesmen dan `indicator_id` pada butir soal.
+- **Test Cases (`backend/tests/modules/norm/norm.test.ts`)**: Menguji 7 kasus kombinasi `n` & `T`, penskalaan Level 2–3 + custom offset, kategorisasi JPM `PROYEKSI` vs `PENGISIAN_JABATAN`, API `/api/norm/*`, dan integrasi `ReportsService`.
+
+---
+
+## Tahap 32 (Fase 3 Penormaan SJT): Admin UI Penormaan, Library, Mode JPM & Key Behavior
+
+- **Halaman Admin Penormaan & Library (`frontend/src/routes/admin/norm/+page.svelte`)**:
+  - Tab **Parameter & Aturan Level**: Pengaturan ambang batas Key Behavior, threshold JPM (`PROYEKSI` & `PENGISIAN_JABATAN`), serta offset & pengali skor per level (`1–5`) dengan pratinjau rentang skor.
+  - Tab **Library Narasi & Saran**: Pencarian, filter level (`1–5`), dan modal edit untuk `LIB_NARASI_KB`, `LIB_GAMBARAN`, dan `LIB_SARAN` (10%/20%/70% + Tantangan Level berikutnya).
+- **Navigasi Admin (`frontend/src/routes/admin/+layout.svelte`)**: Menambahkan tab menu `Penormaan & Library`.
+- **Sesi Asesmen (`frontend/src/routes/admin/sessions/+page.svelte`)**: Menambahkan pilihan `mode_jpm` (`PROYEKSI` vs `PENGISIAN_JABATAN`) terpisah dari `tujuan_asesmen` pada modal buat & edit sesi.
+- **Bank Soal (`frontend/src/routes/admin/questions/+page.svelte`)**: Menambahkan pilihan `indicator_id` (Key Behavior) dinamis sesuai kompetensi dan `target_level` pada modal buat & edit soal.
+
+---
+
+## Tahap 33 (Fase 4 Penormaan SJT): Laporan Individu 6 Bagian, JPM Proyeksi/Pengisian & PDF
+
+- **Laporan Individu (`frontend/src/routes/participant/reports/[id]/+page.svelte`)**:
+  - **A. Identitas & B. Grafik Capaian**: Identitas pegawai, tujuan asesmen, mode JPM, dan Radar Chart 9 dimensi.
+  - **C. Gambaran Umum**: Menampilkan 3 klaster kompetensi (*Sikap dan Perilaku*, *Penyelesaian Tugas*, *Kepemimpinan*) dari `LIB_GAMBARAN`.
+  - **D. Deskripsi Kompetensi**: Tabel Capaian vs Standar SKJ lengkap dengan narasi kombinasi Key Behavior (`LIB_NARASI_KB`).
+  - **E. Job Person Match (JPM)**: Kalimat hasil & tabel checklist kategori dinamis sesuai `mode_jpm` (`PROYEKSI`: *Optimal / Cukup Optimal / Kurang Optimal* vs `PENGISIAN_JABATAN`: *MS / MMS / KMS*).
+  - **F. Saran Pengembangan**: Saran berbasis 10% Organisasi (Pelatihan Formal), 20% Atasan Langsung (Social Learning), 70% Ybs. (Experiential Learning), beserta Tantangan Level berikutnya jika kompetensi sudah memenuhi.
+- **Rekapitulasi Admin (`frontend/src/routes/admin/reports/+page.svelte`)**: Pembaruan badge kategori dan label untuk mendukung kedua mode JPM (`PROYEKSI` dan `PENGISIAN_JABATAN`).
+
+---
+
+## Tahap 34: Alur Approval Hasil Asesmen & Analisis/Export Jawaban Peserta
+
+- **Skema & Proteksi Backend (`session_participants.is_approved`, `approved_at`)**:
+  - Setelah `submitExam`, skor tetap dihitung dan disimpan untuk ditinjau Admin, namun `is_approved` bernilai `false` dan skor disembunyikan dari `getMySessions` serta diblokir (`403`) pada `GET /api/reports/participant/:id` untuk role `PESERTA`.
+  - Endpoint Admin baru: `POST /api/reports/participant/:id/approve`, `POST /api/reports/session/:id/approve-all`, `GET /api/reports/participant/:id/answers`, dan `GET /api/reports/session/:id/export-scores`.
+- **UI Peserta (`exam/[id]/+page.svelte`, `participant/dashboard/+page.svelte`)**:
+  - Setelah submit ujian, peserta diarahkan ke dashboard dengan pesan terima kasih dan status **"Menunggu Verifikasi & Persetujuan Tim Asesor"**. Laporan & nilai baru tampil setelah di-approve Admin.
+- **UI Admin (`admin/reports/+page.svelte`)**:
+  - Tombol **Approve / Tarik Approval** per peserta dan **Approve Semua Peserta Selesai** per sesi.
+  - Modal **Analisis & Rincian Jawaban Peserta** lengkap dengan fitur **Download CSV Jawaban** untuk analisis lanjutan di Excel.
+
+---
+
+## Tahap 35: Generate PDF Resmi Laporan Kompetensi (Siap Arsip & TTE BSrE)
+
+- **Backend PDF Generator (`backend/src/modules/reports/pdf-generator.service.ts`)**:
+  - Menggunakan `puppeteer-core` (HTML-to-PDF A4) dengan Kop Surat resmi BKPSDM Kabupaten Trenggalek, label `DOKUMEN RAHASIA`, SVG Radar Chart dinamis sesuai level, 6 bagian laporan lengkap (`A–F`), serta blok tanda tangan + area spesimen/QR TTE BSrE.
+  - Endpoint `GET /api/reports/participant/:participantId/pdf` (dilindungi `requireAuth` & status `is_approved` untuk `PESERTA`).
+- **Frontend**: Tombol **Download PDF Resmi** di `/participant/reports/[id]` dan tombol **⬇ PDF** di `/admin/reports` menggunakan `ApiClient.downloadBlob`.
+
+> **Catatan Fase**: Tahap 1 s.d. 18 mencakup seluruh fondasi sistem CAT asesmen kompetensi ASN, 9 dimensi PermenPANRB 38/2017, kalkulasi JPM dinamis, isolasi soal per target level, dan perapian visual. Tahap 19 menghubungkan aplikasi secara langsung dengan sumber data kepegawaian resmi (API SIMPEG BKD Trenggalek). Tahap 20 menyempurnakan alur operasional penyelenggaraan ujian dengan pendaftaran peserta kolektif berbasis Unit Kerja / OPD. Tahap 21 menstabilkan standarisasi zona waktu WIB (Asia/Jakarta / UTC+7). Tahap 22 mempercepat pencarian kandidat peserta dengan pencarian Nama/NIP instan dan seleksi fleksibel. Tahap 23 s.d. 27 merevolusi aplikasi menjadi platform CAT modern multi-instrumen (Manajerial, Potensi, Teknis) dengan 4-tier modular flow dan sequential exam runner. Tahap 28 memantapkan fondasi sistem dengan audit keamanan dan agent skills resmi sebelum merge ke branch `main`. Tahap 29 memigrasikan integrasi ke API Asesmen baru beserta profil ASN lengkap dan Google OAuth 2.0 SSO. Tahap 30 (Fase 1 Penormaan SJT) menambahkan skema database penormaan, relasi soal ke Key Behavior, mode JPM sesi, dan seeder library laporan dari file Excel resmi.

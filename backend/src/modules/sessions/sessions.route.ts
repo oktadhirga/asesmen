@@ -104,6 +104,9 @@ export const sessionsRoute = new Elysia()
               ])
             ),
             tujuan_asesmen: t.Optional(t.String()),
+            mode_jpm: t.Optional(
+              t.Union([t.Literal("PROYEKSI"), t.Literal("PENGISIAN_JABATAN")])
+            ),
             sub_tests: t.Optional(
               t.Array(
                 t.Object({
@@ -174,6 +177,7 @@ export const sessionsRoute = new Elysia()
                     : Number(body.target_jenjang_id)
                   : undefined,
               tujuan_asesmen: body.tujuan_asesmen as any,
+              mode_jpm: body.mode_jpm as any,
               sub_tests: body.sub_tests as any,
             });
 
@@ -203,6 +207,9 @@ export const sessionsRoute = new Elysia()
             target_jenjang_id: t.Optional(t.Nullable(t.Number())),
             target_jenjang: t.Optional(t.Nullable(t.String())),
             tujuan_asesmen: t.Optional(t.String()),
+            mode_jpm: t.Optional(
+              t.Union([t.Literal("PROYEKSI"), t.Literal("PENGISIAN_JABATAN")])
+            ),
             sub_tests: t.Optional(
               t.Array(
                 t.Object({
@@ -246,6 +253,7 @@ export const sessionsRoute = new Elysia()
                     : undefined,
                 status: body.status as any,
                 tujuan_asesmen: body.tujuan_asesmen as any,
+                mode_jpm: body.mode_jpm as any,
                 sub_tests: body.sub_tests as any,
               }
             );
@@ -293,6 +301,9 @@ export const sessionsRoute = new Elysia()
               ])
             ),
             tujuan_asesmen: t.Optional(t.String()),
+            mode_jpm: t.Optional(
+              t.Union([t.Literal("PROYEKSI"), t.Literal("PENGISIAN_JABATAN")])
+            ),
             sub_tests: t.Optional(
               t.Array(
                 t.Object({

@@ -18,9 +18,11 @@
     status_peserta: "BELUM_MULAI" | "SEDANG_MENGERJAKAN" | "SELESAI";
     waktu_login: string | null;
     waktu_submit: string | null;
+    is_approved?: boolean;
+    approved_at?: string | null;
     total_score: number | null;
     jpm_percentage: number | null;
-    kategori_kelulusan: "MS" | "MMS" | "KMS" | null;
+    kategori_kelulusan: string | null;
     session_id: number;
     judul: string;
     deskripsi: string | null;
@@ -36,6 +38,16 @@
   let sessions = $state<MySessionItem[]>([]);
   let isLoading = $state(true);
   let errorMessage = $state<string | null>(null);
+  let showSubmittedBanner = $state(false);
+
+  onMount(() => {
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get("submitted") === "1") {
+        showSubmittedBanner = true;
+      }
+    }
+  });
 
   // State Modal Mulai Ujian & Masukkan Token
   let selectedSession = $state<MySessionItem | null>(null);
@@ -158,6 +170,13 @@
 </div>
 
 <!-- Petunjuk & Tata Tertib Ujian -->
+{#if showSubmittedBanner}
+  <Alert variant="success" dismissible onDismiss={() => (showSubmittedBanner = false)}>
+    <strong>Terima kasih telah menyelesaikan seluruh rangkaian asesmen kompetensi.</strong>
+    Jawaban Anda telah tersimpan dengan aman dan saat ini sedang dalam proses verifikasi serta validasi oleh Tim Asesor BKPSDM Kabupaten Trenggalek. Mohon kesediaannya untuk menunggu hasil resmi yang akan dirilis setelah proses validasi selesai.
+  </Alert>
+{/if}
+
 <Card class="rules-card">
   {#snippet header()}
     <div class="rules-header">
@@ -323,50 +342,73 @@
             </div>
           </div>
 
-          <!-- Jika Sudah Selesai, Tampilkan Ringkasan Hasil Singkat -->
+          <!-- Jika Sudah Selesai: tampilkan hasil hanya jika sudah di-approve Admin -->
           {#if s.status_peserta === "SELESAI"}
-            <div class="results-summary-box">
-              <div class="summary-metric">
-                <span class="metric-label">Indeks JPM</span>
-                <span class="metric-value font-mono">{s.jpm_percentage ?? 0}%</span>
+            {#if s.is_approved}
+              <div class="results-summary-box">
+                <div class="summary-metric">
+                  <span class="metric-label">Indeks JPM</span>
+                  <span class="metric-value font-mono">{s.jpm_percentage ?? 0}%</span>
+                </div>
+                <div class="summary-status">
+                  <span class="metric-label">Hasil Penilaian</span>
+                  {#if s.kategori_kelulusan === "OPTIMAL"}
+                    <Badge variant="success" size="sm">Optimal</Badge>
+                  {:else if s.kategori_kelulusan === "CUKUP_OPTIMAL"}
+                    <Badge variant="gold" size="sm">Cukup Optimal</Badge>
+                  {:else if s.kategori_kelulusan === "KURANG_OPTIMAL"}
+                    <Badge variant="danger" size="sm">Kurang Optimal</Badge>
+                  {:else if s.kategori_kelulusan === "MS"}
+                    <Badge variant="success" size="sm">Memenuhi Syarat (MS)</Badge>
+                  {:else if s.kategori_kelulusan === "MMS"}
+                    <Badge variant="gold" size="sm">Masih Memenuhi Syarat (MMS)</Badge>
+                  {:else}
+                    <Badge variant="danger" size="sm">Kurang Memenuhi Syarat (KMS)</Badge>
+                  {/if}
+                </div>
               </div>
-              <div class="summary-status">
-                <span class="metric-label">Hasil Kelulusan</span>
-                {#if s.kategori_kelulusan === "MS"}
-                  <Badge variant="success" size="sm">Memenuhi Syarat (MS)</Badge>
-                {:else if s.kategori_kelulusan === "MMS"}
-                  <Badge variant="gold" size="sm">Masih Memenuhi Syarat (MMS)</Badge>
-                {:else}
-                  <Badge variant="danger" size="sm">Kurang Memenuhi Syarat (KMS)</Badge>
-                {/if}
+            {:else}
+              <div class="results-summary-box" style="background: rgba(217, 119, 6, 0.08); border-color: rgba(217, 119, 6, 0.25);">
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                  <strong style="font-size: 0.85rem; color: #92400e;">⏳ Menunggu Verifikasi &amp; Persetujuan Tim Asesor</strong>
+                  <span style="font-size: 0.78rem; color: var(--color-text-muted); line-height: 1.45;">
+                    Terima kasih telah menyelesaikan ujian. Hasil asesmen akan tersedia setelah diverifikasi dan dirilis oleh Administrator/Asesor.
+                  </span>
+                </div>
               </div>
-            </div>
+            {/if}
           {/if}
 
           <!-- Footer Aksi -->
           <div class="session-card-footer">
             {#if s.status_peserta === "SELESAI"}
-              <Button
-                variant="gold"
-                class="w-full"
-                onclick={() => viewReport(s)}
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  width="16"
-                  height="16"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  fill="none"
+              {#if s.is_approved}
+                <Button
+                  variant="gold"
+                  class="w-full"
+                  onclick={() => viewReport(s)}
                 >
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                  <polyline points="14 2 14 8 20 8"></polyline>
-                  <line x1="16" y1="13" x2="8" y2="13"></line>
-                  <line x1="16" y1="17" x2="8" y2="17"></line>
-                  <polyline points="10 9 9 9 8 9"></polyline>
-                </svg>
-                Lihat Laporan & Radar Chart
-              </Button>
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="16"
+                    height="16"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    fill="none"
+                  >
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                    <polyline points="10 9 9 9 8 9"></polyline>
+                  </svg>
+                  Lihat Laporan & Radar Chart
+                </Button>
+              {:else}
+                <Button variant="secondary" class="w-full" disabled>
+                  Menunggu Persetujuan Hasil
+                </Button>
+              {/if}
             {:else if s.status_peserta === "SEDANG_MENGERJAKAN"}
               <Button
                 variant="primary"

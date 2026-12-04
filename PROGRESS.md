@@ -380,7 +380,20 @@ Database MySQL `ases_men` telah memiliki 15 tabel fisik (7 tabel inti + 4 tabel 
   - Menambahkan endpoint `POST /api/auth/google` di `auth.route.ts` dan `AuthService.verifyGoogleIdToken` / `loginWithGoogle` untuk memverifikasi Google ID Token terhadap `GOOGLE_CLIENT_ID` dan mencocokkan email terverifikasi dengan akun terdaftar di `users`.
   - Memasang tombol resmi Google Sign-In (Google Identity Services) di halaman login (`/login`) berdampingan dengan form login manual **NIP + Password**.
 - **Workspace Rules (`AGENTS.md`)**:
-  - Menambahkan `AGENTS.md` sebagai aturan permanen repositori (git branching, update `TDD_PLAN.md`, serta konfirmasi push & update `PROGRESS.md`).
+  - Menambahkan `AGENTS.md` sebagai aturan permanen repositori (git branching, update `TDD_PLAN.md`, code review pra-merge, serta konfirmasi push & update `PROGRESS.md`).
+
+---
+
+### 19. Penormaan SJT, Library Laporan, Approval & Generate PDF Resmi (Tahap 30–35)
+- **Skema & Seeder Penormaan (`schema.ts`, `migrate-schema.ts`, `seed-norm.ts`, `seed-sjt-l1.ts`)**:
+  - Menambahkan relasi `questions.indicator_id` ke `competency_indicators`, `assessment_sessions.mode_jpm` (`PROYEKSI` | `PENGISIAN_JABATAN`), perluasan `session_participants.kategori_kelulusan`, `is_approved`, dan `approved_at`.
+  - Menambahkan tabel `norm_parameters`, `norm_level_offsets` (skala Level 1–5 dapat dikonfigurasi Admin), `lib_narasi_kb` (72 narasi), `lib_gambaran` (24 narasi klaster), dan `lib_saran` (27 KB + tantangan Level 2) yang di-seed dari `PENORMAAN_DAN_LIBRARY_LAPORAN_KOMPETENSI.xlsx`.
+  - Menambahkan paket modul simulasi lengkap `MOD-SJT-L1-81` (81 soal = 27 indikator Level 1 × 3 soal).
+- **Engine Skoring, Approval & Ekspor (`norm.service.ts`, `reports.service.ts`, `pdf-generator.service.ts`)**:
+  - Mengganti skoring SJT dengan rumus Key Behavior (`n`, `T`, `0.2 + 0.2*(n+T)` + offset level) vs SKJ `target_level`, serta kategorisasi JPM `PROYEKSI` (*Optimal / Cukup Optimal / Kurang Optimal*) dan `PENGISIAN_JABATAN` (*MS / MMS / KMS*).
+  - Menambahkan alur approval hasil sebelum peserta melihat nilai (`approveParticipant`, `approveSessionAll`), rincian & CSV jawaban per peserta (`/answers`), rekap nilai 9 dimensi satu sesi (`/export-scores`), serta generate PDF A4 resmi siap TTE BSrE via `puppeteer-core` (`/pdf`).
+- **Pembaruan Frontend Admin & Peserta**:
+  - Halaman Admin `/admin/norm`, pengelompokan menu `Data Master ▾`, `mode_jpm` di Sesi & `indicator_id` di Bank Soal, perbaikan default jam WIB saat buat sesi, skala dinamis `RadarChart`, pemisahan JPM dari `/admin/sessions/:id`, notifikasi tunggu approval di portal peserta, dan tombol Download PDF Resmi.
 
 ---
 
@@ -389,26 +402,7 @@ Database MySQL `ases_men` telah memiliki 15 tabel fisik (7 tabel inti + 4 tabel 
 Semua pengujian berjalan menggunakan runner `bun test` dengan status **100% GREEN**:
 
 ```
-tests/db/schema.test.ts                                     12 pass (88 expect calls)
-tests/db/seed.test.ts                                        8 pass (133 expect calls)
-tests/utils/excel-parser.test.ts                             5 pass (11 expect calls)
-tests/utils/date-wib.test.ts                                 5 pass (9 expect calls)
-tests/modules/auth/auth.test.ts                             12 pass (39 expect calls)
-tests/modules/users/users.test.ts                           17 pass (59 expect calls)
-tests/modules/competency/competency.test.ts                 10 pass (32 expect calls)
-tests/modules/questions/questions.test.ts                   14 pass (44 expect calls)
-tests/modules/questions/multi-type-questions.test.ts         6 pass (24 expect calls)
-tests/modules/sessions/sessions.test.ts                     18 pass (59 expect calls)
-tests/modules/sessions/custom-goal-and-modules.test.ts        4 pass (14 expect calls)
-tests/modules/sessions/multi-test-sessions.test.ts          11 pass (38 expect calls)
-tests/modules/test-modules/test-module-questions.test.ts     7 pass (32 expect calls)
-tests/modules/exams/exams.test.ts                           10 pass (384 expect calls)
-tests/modules/reports/reports.test.ts                        8 pass (99 expect calls)
-tests/modules/reports/reports-standar-jabatan.test.ts        3 pass (4 expect calls)
-tests/modules/jabatan/jabatan.test.ts                       11 pass (45 expect calls)
-tests/modules/simpeg/simpeg.test.ts                         16 pass (79 expect calls)
-tests/integration/e2e-assessment-lifecycle.test.ts          33 pass (555 expect calls)
------------------------------------------------------------------------------------------
-Total                                                      204 pass, 0 fail (1732+ assertions)
-TypeScript / Svelte Compilation                              0 errors, 0 warnings (Exit code 0)
+Total Backend Tests (21 files)                             215 pass, 0 fail (4249 expect calls)
+Backend TypeScript (tsc --noEmit)                          0 errors
+Frontend Check & Build (svelte-check + vite build)         0 errors, 0 warnings
 ```

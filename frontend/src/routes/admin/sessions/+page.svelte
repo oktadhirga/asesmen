@@ -50,6 +50,7 @@
   let newTargetJenjang = $state<string>("1");
   let newTujuanSelect = $state<string>("PEMETAAN_DALAM_JABATAN");
   let newTujuanCustom = $state<string>("");
+  let newModeJpm = $state<"PROYEKSI" | "PENGISIAN_JABATAN">("PROYEKSI");
   let newSubTests = $state<SubTestOption[]>([]);
   let modalErrorMessage = $state<string | null>(null);
 
@@ -64,6 +65,7 @@
   let editTargetJenjang = $state<string>("1");
   let editTujuanSelect = $state<string>("PEMETAAN_DALAM_JABATAN");
   let editTujuanCustom = $state<string>("");
+  let editModeJpm = $state<"PROYEKSI" | "PENGISIAN_JABATAN">("PROYEKSI");
   let editModalErrorMessage = $state<string | null>(null);
   let isEditSubmitting = $state(false);
 
@@ -140,8 +142,8 @@
 
     const now = new Date();
     const twoHoursLater = new Date(now.getTime() + 2 * 60 * 60 * 1000);
-    newWaktuMulai = now.toISOString().slice(0, 16);
-    newWaktuSelesai = twoHoursLater.toISOString().slice(0, 16);
+    newWaktuMulai = toWibDateTimeLocalInput(now);
+    newWaktuSelesai = toWibDateTimeLocalInput(twoHoursLater);
 
     isCreateModalOpen = true;
   }
@@ -204,6 +206,7 @@
         waktu_mulai: isoMulai,
         waktu_selesai: isoSelesai,
         tujuan_asesmen: finalTujuan,
+        mode_jpm: newModeJpm,
         sub_tests: selectedSubTests,
       };
 
@@ -250,6 +253,7 @@
       editTujuanSelect = "CUSTOM";
       editTujuanCustom = session.tujuan_asesmen || "";
     }
+    editModeJpm = (session.mode_jpm as any) || "PROYEKSI";
 
     if (session.target_level) {
       editTargetJenjang = String(session.target_level);
@@ -327,6 +331,7 @@
           editTujuanSelect === "CUSTOM"
             ? editTujuanCustom.trim()
             : editTujuanSelect;
+        payload.mode_jpm = editModeJpm;
       }
 
       const res = await ApiClient.put(
@@ -681,6 +686,21 @@
       />
     {/if}
 
+    <div class="form-group">
+      <label for="select-mode-jpm" class="form-label">
+        📊 Kategori JPM (Job Person Match)
+      </label>
+      <select
+        id="select-mode-jpm"
+        class="form-select font-medium"
+        bind:value={newModeJpm}
+        disabled={isSubmitting}
+      >
+        <option value="PROYEKSI">Proyeksi (Optimal ≥90% · Cukup Optimal 78–&lt;90% · Kurang Optimal &lt;78%)</option>
+        <option value="PENGISIAN_JABATAN">Pengisian Jabatan (MS ≥80% · MMS 68–&lt;80% · KMS &lt;68%)</option>
+      </select>
+    </div>
+
     <!-- Pilihan Sub-Tes Modular -->
     <div class="form-group sub-tests-config-section">
       <div class="section-title-row">
@@ -925,6 +945,21 @@
           disabled={isEditSubmitting || editingSession.status !== "DRAFT"}
         />
       {/if}
+
+      <div class="form-group">
+        <label for="select-edit-mode-jpm" class="form-label">
+          📊 Kategori JPM (Job Person Match)
+        </label>
+        <select
+          id="select-edit-mode-jpm"
+          class="form-select font-medium"
+          bind:value={editModeJpm}
+          disabled={isEditSubmitting || editingSession.status !== "DRAFT"}
+        >
+          <option value="PROYEKSI">Proyeksi (Optimal / Cukup Optimal / Kurang Optimal)</option>
+          <option value="PENGISIAN_JABATAN">Pengisian Jabatan (MS / MMS / KMS)</option>
+        </select>
+      </div>
 
       <div class="form-row">
         <div class="form-group">

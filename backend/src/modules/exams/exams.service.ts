@@ -779,8 +779,9 @@ export class ExamsService {
       })
       .where(eq(sessionParticipants.id, resolvedParticipantId));
 
-    // Hitung dan simpan nilai JPM serta kategori kelulusan langsung ke database
+    // Hitung dan simpan nilai JPM serta kategori kelulusan di DB untuk ditinjau Admin
     const reportData = await ReportsService.calculateParticipantReport(resolvedParticipantId);
+    const isAdmin = userRole === "ADMIN";
 
     return {
       participant_id: resolvedParticipantId,
@@ -788,9 +789,10 @@ export class ExamsService {
       status: "SELESAI",
       waktu_submit: submitTime,
       total_answered: answers.length,
-      total_score: reportData.total_score,
-      jpm_percentage: reportData.jpm_percentage,
-      kategori_kelulusan: reportData.kategori_kelulusan,
+      is_approved: Boolean(participant.is_approved),
+      total_score: isAdmin ? reportData.total_score : null,
+      jpm_percentage: isAdmin ? reportData.jpm_percentage : null,
+      kategori_kelulusan: isAdmin ? reportData.kategori_kelulusan : null,
     };
   }
 

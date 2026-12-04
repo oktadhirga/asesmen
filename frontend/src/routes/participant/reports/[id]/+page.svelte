@@ -120,8 +120,22 @@
     }
   }
 
-  function handlePrint() {
-    window.print();
+  let isDownloadingPdf = $state(false);
+
+  async function handleDownloadPdf() {
+    isDownloadingPdf = true;
+    errorMessage = null;
+    try {
+      const nip = report?.participant?.nip || participantId;
+      await ApiClient.downloadBlob(
+        `/reports/participant/${participantId}/pdf`,
+        `Laporan_Kompetensi_${nip}.pdf`
+      );
+    } catch (err: any) {
+      errorMessage = err.message || "Gagal mengunduh PDF laporan resmi.";
+    } finally {
+      isDownloadingPdf = false;
+    }
   }
 
   function formatDateTime(iso: string | null) {
@@ -178,7 +192,7 @@
     </Button>
 
     <div class="actions-right">
-      <Button variant="primary" size="sm" onclick={handlePrint}>
+      <Button variant="primary" size="sm" onclick={handleDownloadPdf} disabled={isDownloadingPdf}>
         <svg
           viewBox="0 0 24 24"
           width="16"
@@ -187,11 +201,11 @@
           stroke-width="2"
           fill="none"
         >
-          <polyline points="6 9 6 2 18 2 18 9"></polyline>
-          <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
-          <rect x="6" y="14" width="12" height="8"></rect>
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
         </svg>
-        Cetak / Simpan PDF
+        {isDownloadingPdf ? "Membuat PDF..." : "Download PDF Resmi"}
       </Button>
     </div>
   </div>
@@ -336,34 +350,65 @@
         </div>
 
         <div class="category-display">
-          <span class="cat-label">Kategori Rekomendasi:</span>
-          {#if report.summary.kategori_kelulusan === "MS"}
+          <span class="cat-label">
+            Kategori Rekomendasi ({report.mode_jpm === "PENGISIAN_JABATAN" ? "Pengisian Jabatan" : "Proyeksi"}):
+          </span>
+          {#if report.summary.kategori_kelulusan === "OPTIMAL" || report.summary.kategori_kelulusan === "MS"}
             <div class="cat-badge-large ms">
-              <span class="cat-code">MS</span>
-              <span class="cat-name">Memenuhi Syarat (JPM ≥ 80%)</span>
+              <span class="cat-code">{report.summary.kategori_kelulusan}</span>
+              <span class="cat-name">
+                {report.summary.kategori_label} ({report.mode_jpm === "PENGISIAN_JABATAN" ? "JPM ≥ 80%" : "JPM ≥ 90%"})
+              </span>
             </div>
-          {:else if report.summary.kategori_kelulusan === "MMS"}
+          {:else if report.summary.kategori_kelulusan === "CUKUP_OPTIMAL" || report.summary.kategori_kelulusan === "MMS"}
             <div class="cat-badge-large mms">
-              <span class="cat-code">MMS</span>
-              <span class="cat-name">Masih Memenuhi Syarat (68% ≤ JPM &lt; 80%)</span>
+              <span class="cat-code">{report.summary.kategori_kelulusan}</span>
+              <span class="cat-name">
+                {report.summary.kategori_label} ({report.mode_jpm === "PENGISIAN_JABATAN" ? "68% ≤ JPM < 80%" : "78% ≤ JPM < 90%"})
+              </span>
             </div>
           {:else}
             <div class="cat-badge-large kms">
-              <span class="cat-code">KMS</span>
-              <span class="cat-name">Kurang Memenuhi Syarat (JPM &lt; 68%)</span>
+              <span class="cat-code">{report.summary.kategori_kelulusan}</span>
+              <span class="cat-name">
+                {report.summary.kategori_label} ({report.mode_jpm === "PENGISIAN_JABATAN" ? "JPM < 68%" : "JPM < 78%"})
+              </span>
             </div>
           {/if}
 
           <div class="score-pills-row">
             <span class="pill-item">
-              Total Skor Riil: <strong>{report.summary.total_score}</strong>
+              Total Capaian: <strong>{report.summary.total_capaian ?? report.summary.total_score}</strong>
+              {#if report.summary.total_standar}
+                / {report.summary.total_standar}
+              {/if}
             </span>
             <span class="pill-item">
-              Dimensi Dinilai: <strong>9 Dimensi</strong>
+              Dimensi Dinilai: <strong>{report.radar_chart.length || 9} Dimensi</strong>
             </span>
           </div>
         </div>
       </section>
+
+      <!-- C. Gambaran Umum (3 Klaster Kompetensi) -->
+      {#if report.gambaran_umum && report.gambaran_umum.length > 0}
+        <section class="gambaran-section">
+          <h3 class="section-title">C. Gambaran Umum Kompetensi</h3>
+          <div class="gambaran-grid">
+            {#each report.gambaran_umum as klaster, idx}
+              <div class="gambaran-card">
+                <div class="gambaran-head">
+                  <span class="klaster-num">{idx + 1}. {klaster.klaster_nama}</span>
+                  <span class="klaster-key font-mono">{klaster.kunci}</span>
+                </div>
+                <p class="gambaran-text">
+                  {klaster.narasi || "Belum ada narasi gambaran umum untuk kombinasi ini."}
+                </p>
+              </div>
+            {/each}
+          </div>
+        </section>
+      {/if}
 
       <!-- Visualisasi Radar Chart 9 Dimensi Kompetensi -->
       <section class="radar-section">
@@ -391,7 +436,7 @@
                 <th>Dimensi Kompetensi PermenPANRB</th>
                 <th>Kategori</th>
                 <th class="text-center">Standar</th>
-                <th class="text-center">Capaian Riil</th>
+                <th class="text-center">Capaian</th>
                 <th class="text-center">Gap</th>
                 <th class="text-center">Pemenuhan</th>
                 <th class="text-center no-print">Kamus</th>
@@ -402,7 +447,12 @@
                 <tr>
                   <td class="text-center">{idx + 1}</td>
                   <td class="font-mono font-semibold">{dim.kode}</td>
-                  <td class="font-medium">{dim.nama}</td>
+                  <td class="font-medium">
+                    <div>{dim.nama}</div>
+                    {#if dim.narasi}
+                      <p class="dim-narasi-text">{dim.narasi}</p>
+                    {/if}
+                  </td>
                   <td>
                     <Badge
                       variant={dim.kategori === "MANAJERIAL" ? "default" : "gold"}
@@ -449,72 +499,159 @@
         </div>
       </section>
 
-      <!-- Rekomendasi Rencana Pengembangan (IDP - Individual Development Plan) -->
-      <section class="recommendations-section">
-        <h3 class="section-title">Analisis Kompetensi & Rekomendasi Pengembangan</h3>
-        <div class="recom-grid">
-          <!-- Dimensi Kekuatan -->
-          <div class="recom-box strengths">
-            <h4 class="recom-heading text-success">
-              <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
-                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                <polyline points="22 4 12 14.01 9 11.01"></polyline>
-              </svg>
-              Dimensi Kekuatan Utama (Strength)
-            </h4>
-            <p class="recom-desc">
-              Kompetensi berikut telah memenuhi atau melampaui Standar Kompetensi Jabatan:
-            </p>
-            {#if strengths.length > 0}
-              <ul class="dim-list">
-                {#each strengths as s}
-                  <li>
-                    <strong>{s.nama}</strong>: Capaian {s.skor} (Standar: {s.standar}, Surplus: +{s.gap})
-                  </li>
-                {/each}
-              </ul>
-            {:else}
-              <p class="empty-dim-text">Seluruh dimensi berada di bawah batas standar.</p>
-            {/if}
-          </div>
+      <!-- E. Job Person Match (JPM) Checklist -->
+      <section class="jpm-checklist-section">
+        <h3 class="section-title">E. Job Person Match (JPM)</h3>
+        <p class="jpm-sentence">
+          Berdasarkan hasil penilaian, total nilai capaian adalah
+          <strong>{report.summary.total_capaian ?? report.summary.total_score}</strong>
+          dari total nilai standar
+          <strong>{report.summary.total_standar ?? report.summary.max_possible_score}</strong>
+          atau setara dengan <strong>{report.summary.jpm_percentage}%</strong>
+          dan masuk dalam kategori <strong>{report.summary.kategori_label}</strong>.
+        </p>
 
-          <!-- Area Perbaikan / Pengembangan -->
-          <div class="recom-box improvements">
-            <h4 class="recom-heading text-danger">
-              <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
-                <circle cx="12" cy="12" r="10"></circle>
-                <line x1="12" y1="8" x2="12" y2="12"></line>
-                <line x1="12" y1="16" x2="12.01" y2="16"></line>
-              </svg>
-              Area Prioritas Pengembangan (Need Improvement)
-            </h4>
-            <p class="recom-desc">
-              Kompetensi berikut disarankan untuk mendapatkan intervensi pelatihan teknis / coaching:
-            </p>
-            {#if improvements.length > 0}
-              <ul class="dim-list">
-                {#each improvements as im}
-                  <li class="improvement-row">
-                    <div class="im-desc">
-                      <strong>{im.nama}</strong>: Capaian {im.skor} (Standar: Level {im.standar}, Defisit: {im.gap})
-                    </div>
-                    <button
-                      type="button"
-                      class="btn-kamus-chip no-print"
-                      onclick={() => openIndicatorModal(im)}
-                      title={`Lihat indikator perilaku standar Level ${im.standar}`}
-                    >
-                      Lihat Indikator Level {im.standar} →
-                    </button>
-                  </li>
-                {/each}
-              </ul>
+        <table class="jpm-matrix-table">
+          <thead>
+            <tr>
+              <th class="text-center" style="width: 80px;">Pilihan</th>
+              <th>Kategori ({report.mode_jpm === "PENGISIAN_JABATAN" ? "Pengisian Jabatan" : "Proyeksi Kompetensi"})</th>
+              <th class="text-center">Rentang JPM</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#if report.mode_jpm === "PENGISIAN_JABATAN"}
+              <tr class:is-selected={report.summary.kategori_kelulusan === "MS"}>
+                <td class="text-center font-bold">{report.summary.kategori_kelulusan === "MS" ? "✓" : ""}</td>
+                <td>Memenuhi Syarat (MS)</td>
+                <td class="text-center font-mono">≥ 80%</td>
+              </tr>
+              <tr class:is-selected={report.summary.kategori_kelulusan === "MMS"}>
+                <td class="text-center font-bold">{report.summary.kategori_kelulusan === "MMS" ? "✓" : ""}</td>
+                <td>Masih Memenuhi Syarat (MMS)</td>
+                <td class="text-center font-mono">≥ 68% – &lt; 80%</td>
+              </tr>
+              <tr class:is-selected={report.summary.kategori_kelulusan === "KMS"}>
+                <td class="text-center font-bold">{report.summary.kategori_kelulusan === "KMS" ? "✓" : ""}</td>
+                <td>Kurang Memenuhi Syarat (KMS)</td>
+                <td class="text-center font-mono">&lt; 68%</td>
+              </tr>
             {:else}
-              <p class="empty-dim-text">Tidak ada dimensi yang memerlukan intervensi khusus.</p>
+              <tr class:is-selected={report.summary.kategori_kelulusan === "OPTIMAL"}>
+                <td class="text-center font-bold">{report.summary.kategori_kelulusan === "OPTIMAL" ? "✓" : ""}</td>
+                <td>Optimal</td>
+                <td class="text-center font-mono">≥ 90%</td>
+              </tr>
+              <tr class:is-selected={report.summary.kategori_kelulusan === "CUKUP_OPTIMAL"}>
+                <td class="text-center font-bold">{report.summary.kategori_kelulusan === "CUKUP_OPTIMAL" ? "✓" : ""}</td>
+                <td>Cukup Optimal</td>
+                <td class="text-center font-mono">≥ 78% – &lt; 90%</td>
+              </tr>
+              <tr class:is-selected={report.summary.kategori_kelulusan === "KURANG_OPTIMAL"}>
+                <td class="text-center font-bold">{report.summary.kategori_kelulusan === "KURANG_OPTIMAL" ? "✓" : ""}</td>
+                <td>Kurang Optimal</td>
+                <td class="text-center font-mono">&lt; 78%</td>
+              </tr>
             {/if}
-          </div>
-        </div>
+          </tbody>
+        </table>
       </section>
+
+      <!-- F. Saran Pengembangan (10% Organisasi, 20% Atasan Langsung, 70% Ybs. + Tantangan) -->
+      {#if report.saran_pengembangan && report.saran_pengembangan.length > 0}
+        <section class="saran-section">
+          <h3 class="section-title">F. Saran Pengembangan Kompetensi</h3>
+          <p class="section-desc">
+            Saran disusun dari Key Behavior di bawah ambang batas (10% Pelatihan Formal, 20% Social Learning, 70% Experiential Learning). Kompetensi yang sudah memenuhi mendapatkan tantangan pengembangan menuju level berikutnya.
+          </p>
+
+          <div class="saran-list">
+            {#each report.saran_pengembangan as item, idx}
+              <div class="saran-card">
+                <div class="saran-card-head">
+                  <strong>{idx + 1}. {item.nama}</strong>
+                  <div class="saran-badges">
+                    <span class="font-mono text-xs">Capaian: {item.capaian}</span>
+                    <Badge variant={item.memenuhi ? "success" : "warning"} size="sm">
+                      {item.memenuhi ? "Memenuhi (Tantangan Level Berikutnya)" : "Perlu Pengembangan"}
+                    </Badge>
+                  </div>
+                </div>
+
+                <div class="saran-three-cols">
+                  <div class="saran-col">
+                    <h5>A. Organisasi (Pelatihan Formal 10%)</h5>
+                    {#if item.saran_organisasi.length > 0}
+                      <ul>{#each item.saran_organisasi as s}<li>{s}</li>{/each}</ul>
+                    {/if}
+                    {#if item.memenuhi && item.tantangan_organisasi.length > 0}
+                      <p class="tantangan-label">Tantangan Baru:</p>
+                      <ul>{#each item.tantangan_organisasi as t}<li>{t}</li>{/each}</ul>
+                    {/if}
+                  </div>
+
+                  <div class="saran-col">
+                    <h5>B. Atasan Langsung (Social Learning 20%)</h5>
+                    {#if item.saran_atasan.length > 0}
+                      <ul>{#each item.saran_atasan as s}<li>{s}</li>{/each}</ul>
+                    {/if}
+                    {#if item.memenuhi && item.tantangan_atasan.length > 0}
+                      <p class="tantangan-label">Tantangan Baru:</p>
+                      <ul>{#each item.tantangan_atasan as t}<li>{t}</li>{/each}</ul>
+                    {/if}
+                  </div>
+
+                  <div class="saran-col">
+                    <h5>C. Pegawai Ybs. (Experiential Learning 70%)</h5>
+                    {#if item.saran_ybs.length > 0}
+                      <ul>{#each item.saran_ybs as s}<li>{s}</li>{/each}</ul>
+                    {/if}
+                    {#if item.memenuhi && item.tantangan_ybs.length > 0}
+                      <p class="tantangan-label">Tantangan Baru:</p>
+                      <ul>{#each item.tantangan_ybs as t}<li>{t}</li>{/each}</ul>
+                    {/if}
+                  </div>
+                </div>
+              </div>
+            {/each}
+          </div>
+        </section>
+      {:else}
+        <!-- Fallback Analisis Kekuatan vs Area Pengembangan (untuk data lama tanpa indicator_id) -->
+        <section class="recommendations-section">
+          <h3 class="section-title">Analisis Kompetensi & Rekomendasi Pengembangan</h3>
+          <div class="recom-grid">
+            <div class="recom-box strengths">
+              <h4 class="recom-heading text-success">Dimensi Kekuatan Utama (Strength)</h4>
+              <p class="recom-desc">Kompetensi berikut telah memenuhi atau melampaui Standar Kompetensi Jabatan:</p>
+              {#if strengths.length > 0}
+                <ul class="dim-list">
+                  {#each strengths as s}
+                    <li><strong>{s.nama}</strong>: Capaian {s.skor} (Standar: {s.standar}, Surplus: +{s.gap})</li>
+                  {/each}
+                </ul>
+              {:else}
+                <p class="empty-dim-text">Seluruh dimensi berada di bawah batas standar.</p>
+              {/if}
+            </div>
+            <div class="recom-box improvements">
+              <h4 class="recom-heading text-danger">Area Prioritas Pengembangan (Need Improvement)</h4>
+              <p class="recom-desc">Kompetensi berikut disarankan untuk mendapatkan intervensi pelatihan teknis / coaching:</p>
+              {#if improvements.length > 0}
+                <ul class="dim-list">
+                  {#each improvements as im}
+                    <li class="improvement-row">
+                      <div class="im-desc"><strong>{im.nama}</strong>: Capaian {im.skor} (Standar: Level {im.standar}, Defisit: {im.gap})</div>
+                    </li>
+                  {/each}
+                </ul>
+              {:else}
+                <p class="empty-dim-text">Tidak ada dimensi yang memerlukan intervensi khusus.</p>
+              {/if}
+            </div>
+          </div>
+        </section>
+      {/if}
 
       <!-- Tanda Tangan Pengesahan (Khusus Cetak / Dokumen Resmi) -->
       <footer class="signatures-section">
@@ -1110,25 +1247,6 @@
     padding: var(--space-1) 0;
   }
 
-  .btn-kamus-chip {
-    background: #fef2f2;
-    border: 1px solid #fecaca;
-    color: #b91c1c;
-    font-size: 11px;
-    font-weight: 600;
-    padding: 3px 8px;
-    border-radius: 9999px;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: all 0.15s ease;
-  }
-
-  .btn-kamus-chip:hover {
-    background: #b91c1c;
-    color: #ffffff;
-    border-color: #b91c1c;
-  }
-
   /* Modal Kamus Indikator */
   .modal-loading-box {
     display: flex;
@@ -1294,9 +1412,157 @@
     color: var(--color-text-main);
   }
 
+  /* C. Gambaran Umum */
+  .gambaran-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: var(--space-4);
+  }
+
+  .gambaran-card {
+    background-color: var(--color-bg-alt);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-4);
+  }
+
+  .gambaran-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: var(--space-2);
+    gap: var(--space-2);
+  }
+
+  .klaster-num {
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    color: var(--color-brand-navy);
+  }
+
+  .klaster-key {
+    font-size: 11px;
+    padding: 2px 6px;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-bg-subtle);
+    color: var(--color-text-muted);
+  }
+
+  .gambaran-text {
+    margin: 0;
+    font-size: var(--font-size-xs);
+    line-height: 1.55;
+    color: var(--color-text-main);
+  }
+
+  .dim-narasi-text {
+    margin: 4px 0 0;
+    font-size: var(--font-size-xs);
+    font-weight: 400;
+    color: var(--color-text-muted);
+    line-height: 1.45;
+  }
+
+  /* E. Job Person Match Checklist */
+  .jpm-sentence {
+    font-size: var(--font-size-sm);
+    line-height: 1.6;
+    margin: 0 0 var(--space-3);
+    color: var(--color-text-main);
+  }
+
+  .jpm-matrix-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--font-size-xs);
+    border: 1px solid var(--color-border);
+  }
+
+  .jpm-matrix-table th,
+  .jpm-matrix-table td {
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--color-border);
+    text-align: left;
+  }
+
+  .jpm-matrix-table th {
+    background-color: var(--color-bg-alt);
+    font-weight: 700;
+  }
+
+  .jpm-matrix-table tr.is-selected {
+    background-color: rgba(16, 185, 129, 0.12);
+    font-weight: 600;
+  }
+
+  /* F. Saran Pengembangan */
+  .saran-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .saran-card {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-4);
+    background-color: var(--color-bg-surface);
+    break-inside: avoid;
+  }
+
+  .saran-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding-bottom: var(--space-2);
+    margin-bottom: var(--space-3);
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+
+  .saran-badges {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .saran-three-cols {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+
+  .saran-col h5 {
+    margin: 0 0 var(--space-2);
+    font-size: var(--font-size-xs);
+    color: var(--color-brand-navy);
+    font-weight: 700;
+  }
+
+  .saran-col ul {
+    margin: 0 0 var(--space-2);
+    padding-left: 1.1rem;
+    font-size: var(--font-size-xs);
+    line-height: 1.45;
+  }
+
+  .saran-col li {
+    margin-bottom: 4px;
+  }
+
+  .tantangan-label {
+    margin: var(--space-2) 0 4px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--color-success, #15803d);
+    text-transform: uppercase;
+  }
+
   @media (max-width: 768px) {
     .meta-section,
     .recom-grid,
+    .saran-three-cols,
     .signatures-section {
       grid-template-columns: 1fr;
       flex-direction: column;

@@ -40,6 +40,7 @@ export interface CreateSessionData {
   target_jenjang?: string | null;
   target_jenjang_id?: number | null;
   tujuan_asesmen?: TujuanAsesmen;
+  mode_jpm?: "PROYEKSI" | "PENGISIAN_JABATAN";
   sub_tests?: SubTestInput[];
 }
 
@@ -53,6 +54,7 @@ export interface UpdateSessionData {
   target_jenjang?: string | null;
   target_jenjang_id?: number | null;
   tujuan_asesmen?: TujuanAsesmen;
+  mode_jpm?: "PROYEKSI" | "PENGISIAN_JABATAN";
   status?: "DRAFT" | "BERJALAN" | "SELESAI";
   sub_tests?: SubTestInput[];
 }
@@ -213,6 +215,7 @@ export class SessionsService {
         durasi_menit: assessmentSessions.durasi_menit,
         status: assessmentSessions.status,
         tujuan_asesmen: assessmentSessions.tujuan_asesmen,
+        mode_jpm: assessmentSessions.mode_jpm,
         target_jenjang_id: assessmentSessions.target_jenjang_id,
         target_jenjang: jenjangJabatan.kode,
         target_jenjang_nama: jenjangJabatan.nama,
@@ -278,6 +281,7 @@ export class SessionsService {
         durasi_menit: assessmentSessions.durasi_menit,
         status: assessmentSessions.status,
         tujuan_asesmen: assessmentSessions.tujuan_asesmen,
+        mode_jpm: assessmentSessions.mode_jpm,
         target_jenjang_id: assessmentSessions.target_jenjang_id,
         target_jenjang: jenjangJabatan.kode,
         target_jenjang_nama: jenjangJabatan.nama,
@@ -373,6 +377,7 @@ export class SessionsService {
       durasi_menit: totalDurasi,
       target_jenjang_id: jenjangId,
       tujuan_asesmen: data.tujuan_asesmen || "PEMETAAN_DALAM_JABATAN",
+      mode_jpm: data.mode_jpm || "PROYEKSI",
       status: "DRAFT",
     });
 
@@ -451,6 +456,14 @@ export class SessionsService {
       updatePayload.target_jenjang_id = await this.resolveJenjangId(
         data.target_jenjang_id ?? data.target_jenjang
       );
+    }
+
+    if (data.tujuan_asesmen !== undefined) {
+      updatePayload.tujuan_asesmen = data.tujuan_asesmen;
+    }
+
+    if (data.mode_jpm !== undefined) {
+      updatePayload.mode_jpm = data.mode_jpm;
     }
 
     if (data.status !== undefined) {
@@ -713,6 +726,8 @@ export class SessionsService {
         total_score: sessionParticipants.total_score,
         jpm_percentage: sessionParticipants.jpm_percentage,
         kategori_kelulusan: sessionParticipants.kategori_kelulusan,
+        is_approved: sessionParticipants.is_approved,
+        approved_at: sessionParticipants.approved_at,
       })
       .from(sessionParticipants)
       .innerJoin(
@@ -746,9 +761,11 @@ export class SessionsService {
       token_sesi: r.token_sesi,
       waktu_login: r.waktu_login,
       waktu_submit: r.waktu_submit,
-      total_score: Number(r.total_score || 0),
-      jpm_percentage: Number(r.jpm_percentage || 0),
-      kategori_kelulusan: r.kategori_kelulusan,
+      is_approved: Boolean(r.is_approved),
+      approved_at: r.approved_at,
+      total_score: r.is_approved ? Number(r.total_score || 0) : null,
+      jpm_percentage: r.is_approved ? Number(r.jpm_percentage || 0) : null,
+      kategori_kelulusan: r.is_approved ? r.kategori_kelulusan : null,
     }));
   }
 }

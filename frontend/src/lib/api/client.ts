@@ -108,4 +108,39 @@ export class ApiClient {
       localStorage.removeItem(TOKEN_KEY);
     }
   }
+
+  static async downloadBlob(endpoint: string, fallbackFilename: string): Promise<void> {
+    const url = endpoint.startsWith("http")
+      ? endpoint
+      : `/api${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;
+    const headers: Record<string, string> = {};
+    const token = this.getToken();
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+
+    const response = await fetch(url, { method: "GET", headers });
+    if (!response.ok) {
+      let msg = `Gagal mengunduh file (HTTP ${response.status})`;
+      try {
+        const errJson = await response.json();
+        if (errJson?.message) msg = errJson.message;
+      } catch {
+        // ignore
+      }
+      throw new Error(msg);
+    }
+
+    const blob = await response.blob();
+    const disposition = response.headers.get("Content-Disposition") || "";
+    const match = /filename="([^"]+)"/.exec(disposition);
+    const filename = match ? match[1]! : fallbackFilename;
+
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = blobUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(blobUrl);
+  }
 }

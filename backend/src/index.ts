@@ -11,6 +11,7 @@ import { reportsRoute } from "./modules/reports/reports.route";
 import { jabatanRoute } from "./modules/jabatan/jabatan.route";
 import { simpegRoute } from "./modules/simpeg/simpeg.route";
 import { testModulesRoute } from "./modules/test-modules/test-modules.route";
+import { normRoute } from "./modules/norm/norm.route";
 
 const port = Number(process.env.PORT) || 3000;
 const frontendUrl = process.env.FRONTEND_URL || "http://localhost:5173";
@@ -42,6 +43,7 @@ export const app = new Elysia()
       .use(jabatanRoute)
       .use(simpegRoute)
       .use(testModulesRoute)
+      .use(normRoute)
   )
   .listen(port);
 

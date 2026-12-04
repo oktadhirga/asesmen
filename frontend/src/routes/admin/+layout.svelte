@@ -6,6 +6,28 @@
 
   let { children }: LayoutProps = $props();
   let isChecking = $state(true);
+  let openDropdown = $state<string | null>(null);
+
+  function toggleDropdown(name: string) {
+    openDropdown = openDropdown === name ? null : name;
+  }
+
+  function closeDropdowns() {
+    openDropdown = null;
+  }
+
+  function handleWindowClick(e: MouseEvent) {
+    const target = e.target as HTMLElement | null;
+    if (!target?.closest(".admin-dropdown")) {
+      openDropdown = null;
+    }
+  }
+
+  function handleWindowKeydown(e: KeyboardEvent) {
+    if (e.key === "Escape") {
+      openDropdown = null;
+    }
+  }
 
   onMount(async () => {
     // Tunggu inisialisasi token auth
@@ -21,7 +43,14 @@
   });
 
   const currentPath = $derived(page.url.pathname);
+  const isDataMasterActive = $derived(
+    currentPath.startsWith("/admin/users") ||
+      currentPath.startsWith("/admin/unit-kerja") ||
+      currentPath.startsWith("/admin/standards")
+  );
 </script>
+
+<svelte:window onclick={handleWindowClick} onkeydown={handleWindowKeydown} />
 
 {#if isChecking || auth.isLoading}
   <div class="admin-loading-screen container">
@@ -42,6 +71,7 @@
           href="/admin/dashboard"
           class="admin-tab"
           class:is-active={currentPath === "/admin/dashboard"}
+          onclick={closeDropdowns}
         >
           Dashboard
         </a>
@@ -49,6 +79,7 @@
           href="/admin/sessions"
           class="admin-tab"
           class:is-active={currentPath.startsWith("/admin/sessions")}
+          onclick={closeDropdowns}
         >
           Sesi &amp; Proctoring
         </a>
@@ -56,37 +87,72 @@
           href="/admin/questions"
           class="admin-tab"
           class:is-active={currentPath.startsWith("/admin/questions")}
+          onclick={closeDropdowns}
         >
           Bank Soal &amp; Modul
         </a>
         <a
-          href="/admin/users"
+          href="/admin/norm"
           class="admin-tab"
-          class:is-active={currentPath.startsWith("/admin/users")}
+          class:is-active={currentPath.startsWith("/admin/norm")}
+          onclick={closeDropdowns}
         >
-          Pegawai ASN
-        </a>
-        <a
-          href="/admin/unit-kerja"
-          class="admin-tab"
-          class:is-active={currentPath.startsWith("/admin/unit-kerja")}
-        >
-          Unit Kerja
+          Penormaan &amp; Library
         </a>
         <a
           href="/admin/reports"
           class="admin-tab"
           class:is-active={currentPath.startsWith("/admin/reports")}
+          onclick={closeDropdowns}
         >
-          Rekapitulasi JPM
+          Laporan
         </a>
-        <a
-          href="/admin/standards"
-          class="admin-tab"
-          class:is-active={currentPath.startsWith("/admin/standards")}
-        >
-          Kamus &amp; Standar ASN
-        </a>
+
+        <div class="admin-dropdown">
+          <button
+            type="button"
+            class="admin-tab admin-dropdown-trigger"
+            class:is-active={isDataMasterActive}
+            aria-expanded={openDropdown === "master"}
+            aria-haspopup="menu"
+            onclick={() => toggleDropdown("master")}
+          >
+            <span>Data Master</span>
+            <span class="chevron" class:rotated={openDropdown === "master"} aria-hidden="true">▾</span>
+          </button>
+
+          {#if openDropdown === "master"}
+            <div class="admin-dropdown-menu" role="menu">
+              <a
+                href="/admin/users"
+                class="admin-dropdown-item"
+                class:is-active={currentPath.startsWith("/admin/users")}
+                role="menuitem"
+                onclick={closeDropdowns}
+              >
+                Pegawai ASN
+              </a>
+              <a
+                href="/admin/unit-kerja"
+                class="admin-dropdown-item"
+                class:is-active={currentPath.startsWith("/admin/unit-kerja")}
+                role="menuitem"
+                onclick={closeDropdowns}
+              >
+                Unit Kerja
+              </a>
+              <a
+                href="/admin/standards"
+                class="admin-dropdown-item"
+                class:is-active={currentPath.startsWith("/admin/standards")}
+                role="menuitem"
+                onclick={closeDropdowns}
+              >
+                Kamus &amp; Standar ASN
+              </a>
+            </div>
+          {/if}
+        </div>
       </nav>
     </header>
 
@@ -124,6 +190,9 @@
   }
 
   .admin-subnav {
+    position: relative;
+    z-index: 40;
+    overflow: visible;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -203,6 +272,66 @@
     height: 2px;
     background-color: var(--color-gold);
     border-radius: var(--radius-full);
+  }
+
+  .admin-dropdown {
+    position: relative;
+  }
+
+  .admin-dropdown-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .chevron {
+    font-size: 0.75rem;
+    transition: transform var(--transition-fast);
+  }
+
+  .chevron.rotated {
+    transform: rotate(180deg);
+  }
+
+  .admin-dropdown-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    min-width: 210px;
+    background-color: var(--color-bg-surface);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lg, 0 10px 25px rgba(10, 37, 64, 0.14));
+    padding: 0.35rem;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    z-index: 50;
+  }
+
+  .admin-dropdown-item {
+    display: block;
+    padding: 0.55rem 0.85rem;
+    border-radius: var(--radius-sm);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-text-secondary);
+    text-decoration: none;
+    transition: background-color var(--transition-fast), color var(--transition-fast);
+  }
+
+  .admin-dropdown-item:hover {
+    background-color: var(--color-bg-subtle);
+    color: var(--color-brand-primary);
+    text-decoration: none;
+  }
+
+  .admin-dropdown-item.is-active {
+    background-color: var(--color-brand-primary);
+    color: #ffffff;
+    font-weight: var(--font-weight-bold);
   }
 
   .admin-page-body {

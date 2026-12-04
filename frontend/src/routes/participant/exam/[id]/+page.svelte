@@ -161,7 +161,7 @@
         tabSwitchCount = statusRes.data.tab_switch_count || 0;
 
         if (statusRes.data.status === "SELESAI") {
-          window.location.href = `/participant/reports/${participantId}`;
+          window.location.href = "/participant/dashboard?submitted=1";
           return;
         }
       }
@@ -342,13 +342,8 @@
     try {
       const res = await ApiClient.post<any>(`/exams/${targetId}/submit`, {});
       if (res.success && res.data) {
-        // Sukses submit, alihkan ke laporan individu
-        const finalParticipantId =
-          res.data.participant_id ||
-          res.data.session_participant_id ||
-          participantId ||
-          targetId;
-        window.location.href = `/participant/reports/${finalParticipantId}`;
+        // Sukses submit, alihkan ke dashboard dengan notifikasi menunggu hasil
+        window.location.href = "/participant/dashboard?submitted=1";
       } else {
         submitError = res.message || "Gagal mengumpulkan lembar jawaban.";
       }

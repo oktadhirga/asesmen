@@ -80,7 +80,7 @@
   .modal-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 50;
+    z-index: 100;
     background-color: rgba(15, 23, 42, 0.6);
     backdrop-filter: blur(4px);
     display: flex;

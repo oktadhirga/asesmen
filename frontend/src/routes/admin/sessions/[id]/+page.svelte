@@ -516,7 +516,6 @@
                 <th scope="col">Jabatan &amp; Unit Kerja</th>
                 <th scope="col">Status Pengerjaan</th>
                 <th scope="col">Pelanggaran Tab (Proctoring)</th>
-                <th scope="col">Nilai / JPM</th>
                 <th scope="col">Aksi</th>
               </tr>
             </thead>
@@ -556,38 +555,7 @@
                     {/if}
                   </td>
                   <td>
-                    {#if p.status === "SELESAI"}
-                      <div class="score-display">
-                        <span class="score-num">{p.total_score || 0}</span>
-                        {#if p.kategori_kelulusan}
-                          <Badge
-                            variant={p.kategori_kelulusan === "MS"
-                              ? "success"
-                              : p.kategori_kelulusan === "MMS"
-                                ? "warning"
-                                : "danger"}
-                            size="sm"
-                          >
-                            {p.kategori_kelulusan} ({p.jpm_percentage}%)
-                          </Badge>
-                        {/if}
-                      </div>
-                    {:else}
-                      <span class="text-subtle">-</span>
-                    {/if}
-                  </td>
-                  <td>
                     <div class="action-btn-row">
-                      {#if p.status === "SELESAI"}
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onclick={() =>
-                            (window.location.href = `/admin/reports?participantId=${p.id}`)}
-                        >
-                          Laporan JPM
-                        </Button>
-                      {/if}
                       {#if p.status === "TERDAFTAR"}
                         <Button
                           variant="danger"
@@ -595,6 +563,15 @@
                           onclick={() => handleRemoveParticipant(p)}
                         >
                           Keluarkan
+                        </Button>
+                      {:else if p.status === "SELESAI"}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onclick={() =>
+                            (window.location.href = `/admin/reports?sessionId=${session?.id}&participantId=${p.id}`)}
+                        >
+                          Buka di Laporan
                         </Button>
                       {/if}
                     </div>
@@ -1010,17 +987,6 @@
     font-size: var(--font-size-xs);
     color: var(--color-success);
     font-weight: var(--font-weight-medium);
-  }
-
-  .score-display {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
-  .score-num {
-    font-family: var(--font-family-mono);
-    font-weight: var(--font-weight-bold);
   }
 
   .action-btn-row {

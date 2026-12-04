@@ -249,6 +249,7 @@ describe("End-to-End Integration Test: Siklus Lengkap Asesmen ASN (PENTA+) — T
             waktu_selesai: besok.toISOString(),
             durasi_menit: 90,
             target_jenjang: "PELAKSANA",
+            mode_jpm: "PENGISIAN_JABATAN",
           }),
         })
       );
@@ -569,7 +570,27 @@ describe("End-to-End Integration Test: Siklus Lengkap Asesmen ASN (PENTA+) — T
   // FASE 6: Laporan Individual Hasil Asesmen & Radar Chart 9 Dimensi
   // =========================================================================
   describe("Fase 6: Laporan Individual Hasil Asesmen & Visualisasi Radar Chart", () => {
-    it("6.1 Peserta dapat melihat laporan hasil asesmen miliknya secara lengkap", async () => {
+    it("6.1 Peserta ditolak (403) sebelum di-approve Admin, lalu dapat melihat laporan setelah di-approve", async () => {
+      const blockedRes = await app.handle(
+        new Request(`http://localhost/api/reports/participant/${participantId}`, {
+          method: "GET",
+          headers: { Authorization: `Bearer ${pesertaToken}` },
+        })
+      );
+      expect(blockedRes.status).toBe(403);
+
+      const approveRes = await app.handle(
+        new Request(`http://localhost/api/reports/participant/${participantId}/approve`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify({ approve: true }),
+        })
+      );
+      expect(approveRes.status).toBe(200);
+
       const res = await app.handle(
         new Request(`http://localhost/api/reports/participant/${participantId}`, {
           method: "GET",

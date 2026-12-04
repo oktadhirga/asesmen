@@ -12,6 +12,7 @@ export interface QuestionOptionInput {
 export interface CreateQuestionData {
   test_module_id?: number | null;
   competency_id?: number | null;
+  indicator_id?: number | null;
   jenis_tes?: "MANAJERIAL" | "POTENSI" | "TEKNIS";
   tipe_soal?: "SJT" | "MULTIPLE_CHOICE" | "LIKERT" | "FORCED_CHOICE";
   kategori_potensi?: string | null;
@@ -25,6 +26,7 @@ export interface CreateQuestionData {
 export interface UpdateQuestionData {
   test_module_id?: number | null;
   competency_id?: number | null;
+  indicator_id?: number | null;
   jenis_tes?: "MANAJERIAL" | "POTENSI" | "TEKNIS";
   tipe_soal?: "SJT" | "MULTIPLE_CHOICE" | "LIKERT" | "FORCED_CHOICE";
   kategori_potensi?: string | null;
@@ -170,6 +172,7 @@ export class QuestionsService {
         id: questions.id,
         test_module_id: questions.test_module_id,
         competency_id: questions.competency_id,
+        indicator_id: questions.indicator_id,
         jenis_tes: questions.jenis_tes,
         tipe_soal: questions.tipe_soal,
         kategori_potensi: questions.kategori_potensi,
@@ -241,6 +244,7 @@ export class QuestionsService {
         id: questions.id,
         test_module_id: questions.test_module_id,
         competency_id: questions.competency_id,
+        indicator_id: questions.indicator_id,
         jenis_tes: questions.jenis_tes,
         tipe_soal: questions.tipe_soal,
         kategori_potensi: questions.kategori_potensi,
@@ -292,6 +296,7 @@ export class QuestionsService {
     const [insertResult] = await db.insert(questions).values({
       test_module_id: data.test_module_id || null,
       competency_id: data.competency_id || null,
+      indicator_id: data.indicator_id || null,
       jenis_tes: jenisTes,
       tipe_soal: tipeSoal,
       kategori_potensi: data.kategori_potensi || null,
@@ -333,6 +338,8 @@ export class QuestionsService {
       updatePayload.test_module_id = data.test_module_id;
     if (data.competency_id !== undefined)
       updatePayload.competency_id = data.competency_id;
+    if (data.indicator_id !== undefined)
+      updatePayload.indicator_id = data.indicator_id;
     if (data.jenis_tes !== undefined) updatePayload.jenis_tes = data.jenis_tes;
     if (data.tipe_soal !== undefined) updatePayload.tipe_soal = data.tipe_soal;
     if (data.kategori_potensi !== undefined)

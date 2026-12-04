@@ -110,6 +110,7 @@ describe("Modul Reports (Kalkulasi JPM & Radar Chart) — TDD Tahap 9", () => {
           waktu_selesai: new Date(now.getTime() + 120 * 60 * 1000).toISOString(),
           durasi_menit: 90,
           target_jenjang: "PELAKSANA",
+          mode_jpm: "PENGISIAN_JABATAN",
         }),
       })
     );
@@ -238,7 +239,27 @@ describe("Modul Reports (Kalkulasi JPM & Radar Chart) — TDD Tahap 9", () => {
   });
 
   describe("GET /api/reports/participant/:participantId (Laporan Individu & Radar Chart)", () => {
-    it("harus mengembalikan laporan lengkap individu dengan nilai JPM, kategori MS, dan 9 dimensi", async () => {
+    it("peserta ditolak (403) sebelum hasil disetujui (approve) oleh Admin, lalu bisa melihat setelah di-approve", async () => {
+      const blockedRes = await app.handle(
+        new Request(`http://localhost/api/reports/participant/${participantId}`, {
+          headers: { Authorization: `Bearer ${pesertaToken}` },
+        })
+      );
+      expect(blockedRes.status).toBe(403);
+
+      // Admin approve hasil peserta
+      const approveRes = await app.handle(
+        new Request(`http://localhost/api/reports/participant/${participantId}/approve`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify({ approve: true }),
+        })
+      );
+      expect(approveRes.status).toBe(200);
+
       const res = await app.handle(
         new Request(`http://localhost/api/reports/participant/${participantId}`, {
           headers: { Authorization: `Bearer ${pesertaToken}` },
@@ -363,5 +384,50 @@ describe("Modul Reports (Kalkulasi JPM & Radar Chart) — TDD Tahap 9", () => {
       expect(Number(updatedPart!.jpm_percentage)).toBeGreaterThanOrEqual(80);
       expect(updatedPart!.kategori_kelulusan).toBe("MS");
     });
+
+    it("Admin dapat mengambil rincian jawaban peserta melalui GET /api/reports/participant/:participantId/answers", async () => {
+      const res = await app.handle(
+        new Request(
+          `http://localhost/api/reports/participant/${participantId}/answers`,
+          { headers: { Authorization: `Bearer ${adminToken}` } }
+        )
+      );
+      expect(res.status).toBe(200);
+      const json = (await res.json()) as any;
+      expect(json.success).toBe(true);
+      expect(json.data.total_answers).toBeGreaterThan(0);
+      expect(Array.isArray(json.data.answers)).toBe(true);
+    });
+
+    it("Admin dapat mengekspor rekap nilai 9 dimensi seluruh peserta sesi melalui GET /api/reports/session/:sessionId/export-scores", async () => {
+      const res = await app.handle(
+        new Request(
+          `http://localhost/api/reports/session/${sessionId}/export-scores`,
+          { headers: { Authorization: `Bearer ${adminToken}` } }
+        )
+      );
+      expect(res.status).toBe(200);
+      const json = (await res.json()) as any;
+      expect(json.success).toBe(true);
+      expect(json.data.rows.length).toBeGreaterThanOrEqual(1);
+      expect(json.data.rows[0].INT).toBeDefined();
+      expect(json.data.rows[0].PB).toBeDefined();
+      expect(json.data.rows[0].jpm_percentage).toBeDefined();
+    });
+
+    it("Admin dapat menggenerate file PDF resmi (%PDF-) melalui GET /api/reports/participant/:participantId/pdf", async () => {
+      const res = await app.handle(
+        new Request(
+          `http://localhost/api/reports/participant/${participantId}/pdf`,
+          { headers: { Authorization: `Bearer ${adminToken}` } }
+        )
+      );
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toContain("application/pdf");
+      const buf = new Uint8Array(await res.arrayBuffer());
+      expect(buf.length).toBeGreaterThan(1000);
+      const header = new TextDecoder().decode(buf.slice(0, 5));
+      expect(header).toBe("%PDF-");
+    }, 15000);
   });
 });

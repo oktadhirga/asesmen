@@ -94,6 +94,9 @@ export const questionsRoute = new Elysia()
               competency_id: body.competency_id
                 ? Number(body.competency_id)
                 : undefined,
+              indicator_id: body.indicator_id
+                ? Number(body.indicator_id)
+                : undefined,
               jenis_tes: body.jenis_tes as any,
               tipe_soal: body.tipe_soal as any,
               kategori_potensi: body.kategori_potensi,
@@ -122,6 +125,7 @@ export const questionsRoute = new Elysia()
           body: t.Object({
             test_module_id: t.Optional(t.Number()),
             competency_id: t.Optional(t.Number()),
+            indicator_id: t.Optional(t.Nullable(t.Number())),
             jenis_tes: t.Optional(t.String()),
             tipe_soal: t.Optional(t.String()),
             kategori_potensi: t.Optional(t.String()),
@@ -159,6 +163,12 @@ export const questionsRoute = new Elysia()
                 competency_id: body.competency_id
                   ? Number(body.competency_id)
                   : undefined,
+                indicator_id:
+                  body.indicator_id !== undefined
+                    ? body.indicator_id === null
+                      ? null
+                      : Number(body.indicator_id)
+                    : undefined,
                 jenis_tes: body.jenis_tes as any,
                 tipe_soal: body.tipe_soal as any,
                 kategori_potensi: body.kategori_potensi,
@@ -200,6 +210,7 @@ export const questionsRoute = new Elysia()
           body: t.Object({
             test_module_id: t.Optional(t.Number()),
             competency_id: t.Optional(t.Number()),
+            indicator_id: t.Optional(t.Nullable(t.Number())),
             jenis_tes: t.Optional(t.String()),
             tipe_soal: t.Optional(t.String()),
             kategori_potensi: t.Optional(t.String()),

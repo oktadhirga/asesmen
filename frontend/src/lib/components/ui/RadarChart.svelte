@@ -11,11 +11,25 @@
 
   let {
     data = [],
-    maxLevel = 5,
+    maxLevel: maxLevelProp = undefined,
     size = 460,
     showLegend = true,
     class: className = "",
   }: RadarChartProps = $props();
+
+  const effectiveMaxLevel = $derived(
+    maxLevelProp !== undefined
+      ? maxLevelProp
+      : Math.max(
+          1,
+          Math.ceil(
+            Math.max(
+              ...data.map((d) => Math.max(Number(d.skor || 0), Number(d.standar || 0))),
+              1
+            )
+          )
+        )
+  );
 
   const center = $derived(size / 2);
   const radius = $derived(size * 0.38);
@@ -41,20 +55,24 @@
     return data
       .map((item, index) => {
         const val = type === "skor" ? item.skor : item.standar;
-        const coords = getCoordinates(index, val, maxLevel);
+        const coords = getCoordinates(index, val, effectiveMaxLevel);
         return `${coords.x},${coords.y}`;
       })
       .join(" ");
   }
 
-  // Grid concentric polygon levels (1 to maxLevel)
+  // Grid concentric polygon levels (0.2..1.0 for Level 1, 0.5..2 for Level 2, 1..N for Level 3+)
   const gridLevels = $derived(
-    Array.from({ length: maxLevel }, (_, i) => i + 1)
+    effectiveMaxLevel === 1
+      ? [0.2, 0.4, 0.6, 0.8, 1]
+      : effectiveMaxLevel === 2
+        ? [0.5, 1, 1.5, 2]
+        : Array.from({ length: effectiveMaxLevel }, (_, i) => i + 1)
   );
 
   function getGridPoints(level: number): string {
     return Array.from({ length: numAxes }, (_, i) => {
-      const coords = getCoordinates(i, level, maxLevel);
+      const coords = getCoordinates(i, level, effectiveMaxLevel);
       return `${coords.x},${coords.y}`;
     }).join(" ");
   }
@@ -76,7 +94,7 @@
       <!-- Level number indicators on top axis -->
       <text
         x={center + 6}
-        y={center - (level / maxLevel) * radius + 4}
+        y={center - (level / effectiveMaxLevel) * radius + 4}
         class="grid-level-label"
       >
         {level}
@@ -85,8 +103,8 @@
 
     <!-- Radial Spokes & Axis Labels -->
     {#each data as item, i}
-      {@const outerCoords = getCoordinates(i, maxLevel, maxLevel)}
-      {@const labelCoords = getCoordinates(i, maxLevel + 0.55, maxLevel)}
+      {@const outerCoords = getCoordinates(i, effectiveMaxLevel, effectiveMaxLevel)}
+      {@const labelCoords = getCoordinates(i, effectiveMaxLevel * 1.12, effectiveMaxLevel)}
       <line
         x1={center}
         y1={center}
@@ -125,7 +143,7 @@
 
       <!-- Node Dots for Real Score with interactive hover -->
       {#each data as item, i}
-        {@const dotCoords = getCoordinates(i, item.skor, maxLevel)}
+        {@const dotCoords = getCoordinates(i, item.skor, effectiveMaxLevel)}
         <circle
           cx={dotCoords.x}
           cy={dotCoords.y}

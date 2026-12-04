@@ -172,6 +172,7 @@ export const questions = mysqlTable(
     id: int("id").primaryKey().autoincrement(),
     test_module_id: int("test_module_id").references(() => testModules.id),
     competency_id: int("competency_id").references(() => competencies.id),
+    indicator_id: int("indicator_id").references(() => competencyIndicators.id),
     jenis_tes: mysqlEnum("jenis_tes", [
       "MANAJERIAL",
       "POTENSI",
@@ -197,6 +198,7 @@ export const questions = mysqlTable(
   (table) => [
     index("idx_q_jenis_level").on(table.jenis_tes, table.target_level),
     index("idx_q_competency").on(table.competency_id),
+    index("idx_q_indicator").on(table.indicator_id),
     index("idx_q_module").on(table.test_module_id),
   ]
 );
@@ -246,6 +248,9 @@ export const assessmentSessions = mysqlTable(
     target_jenjang_id: int("target_jenjang_id"),
     tujuan_asesmen: varchar("tujuan_asesmen", { length: 255 })
       .default("PEMETAAN_DALAM_JABATAN")
+      .notNull(),
+    mode_jpm: mysqlEnum("mode_jpm", ["PROYEKSI", "PENGISIAN_JABATAN"])
+      .default("PROYEKSI")
       .notNull(),
     status: mysqlEnum("status", ["DRAFT", "BERJALAN", "SELESAI"])
       .default("DRAFT")
@@ -305,7 +310,9 @@ export const sessionParticipants = mysqlTable("session_participants", {
   tab_switch_count: int("tab_switch_count").default(0).notNull(),
   total_score: decimal("total_score", { precision: 8, scale: 2 }).default("0.00"),
   jpm_percentage: decimal("jpm_percentage", { precision: 5, scale: 2 }).default("0.00"),
-  kategori_kelulusan: mysqlEnum("kategori_kelulusan", ["MS", "MMS", "KMS"]),
+  kategori_kelulusan: varchar("kategori_kelulusan", { length: 50 }),
+  is_approved: boolean("is_approved").default(false).notNull(),
+  approved_at: timestamp("approved_at"),
 });
 
 // 10b. Participant Sub-Tests (Tracking Pengerjaan Sekuensial & Hasil Per Sub-Tes)
@@ -464,6 +471,10 @@ export const questionsRelations = relations(questions, ({ one, many }) => ({
     fields: [questions.competency_id],
     references: [competencies.id],
   }),
+  indicator: one(competencyIndicators, {
+    fields: [questions.indicator_id],
+    references: [competencyIndicators.id],
+  }),
   testModule: one(testModules, {
     fields: [questions.test_module_id],
     references: [testModules.id],
@@ -562,4 +573,98 @@ export const participantAnswersRelations = relations(
       references: [questionOptions.id],
     }),
   })
+);
+
+// 12. Parameter Penormaan SJT (Dapat dikonfigurasi Admin)
+export const normParameters = mysqlTable("norm_parameters", {
+  id: int("id").primaryKey().autoincrement(),
+  kode: varchar("kode", { length: 50 }).notNull().unique(),
+  ambang_indikator: int("ambang_indikator").default(10).notNull(),
+  ambang_total_tinggi: int("ambang_total_tinggi").default(23).notNull(),
+  ambang_total_sedang: int("ambang_total_sedang").default(16).notNull(),
+  skor_dasar: decimal("skor_dasar", { precision: 4, scale: 2 }).default("0.20").notNull(),
+  kenaikan_skor: decimal("kenaikan_skor", { precision: 4, scale: 2 }).default("0.20").notNull(),
+  min_indikator_memenuhi: int("min_indikator_memenuhi").default(2).notNull(),
+  skor_maks_indikator: int("skor_maks_indikator").default(12).notNull(),
+  skor_min_indikator: int("skor_min_indikator").default(3).notNull(),
+  jpm_proyeksi_optimal: decimal("jpm_proyeksi_optimal", { precision: 5, scale: 2 }).default("90.00").notNull(),
+  jpm_proyeksi_cukup: decimal("jpm_proyeksi_cukup", { precision: 5, scale: 2 }).default("78.00").notNull(),
+  jpm_pengisian_ms: decimal("jpm_pengisian_ms", { precision: 5, scale: 2 }).default("80.00").notNull(),
+  jpm_pengisian_mms: decimal("jpm_pengisian_mms", { precision: 5, scale: 2 }).default("68.00").notNull(),
+  updated_at: timestamp("updated_at").defaultNow().onUpdateNow(),
+});
+
+// 12b. Aturan Penskalaan Skor Per Level Kompetensi (Level 1 - 5)
+export const normLevelOffsets = mysqlTable("norm_level_offsets", {
+  id: int("id").primaryKey().autoincrement(),
+  level: int("level").notNull().unique(), // 1 - 5
+  offset_dasar: decimal("offset_dasar", { precision: 4, scale: 2 }).notNull(), // Default: level - 1 (0, 1, 2, 3, 4)
+  pengali: decimal("pengali", { precision: 4, scale: 2 }).default("1.00").notNull(),
+  updated_at: timestamp("updated_at").defaultNow().onUpdateNow(),
+});
+
+// 13. Library Narasi Kompetensi per Kombinasi Key Behavior (LIB_NARASI_KB)
+export const libNarasiKb = mysqlTable(
+  "lib_narasi_kb",
+  {
+    id: int("id").primaryKey().autoincrement(),
+    level: int("level").default(1).notNull(),
+    competency_id: int("competency_id")
+      .references(() => competencies.id, { onDelete: "cascade" })
+      .notNull(),
+    kunci: varchar("kunci", { length: 20 }).notNull(), // e.g. "INT|111"
+    kombinasi_kb: varchar("kombinasi_kb", { length: 50 }).notNull(), // e.g. "KB1=1 · KB2=1 · KB3=1"
+    narasi: text("narasi").notNull(),
+    status_kompetensi: varchar("status_kompetensi", { length: 50 }).notNull(),
+    updated_at: timestamp("updated_at").defaultNow().onUpdateNow(),
+  },
+  (table) => [
+    index("idx_lnk_level_kunci").on(table.level, table.kunci),
+  ]
+);
+
+// 14. Library Narasi Gambaran Umum per Klaster (LIB_GAMBARAN)
+export const libGambaran = mysqlTable(
+  "lib_gambaran",
+  {
+    id: int("id").primaryKey().autoincrement(),
+    level: int("level").default(1).notNull(),
+    klaster_kode: varchar("klaster_kode", { length: 10 }).notNull(), // K1, K2, K3
+    klaster_nama: varchar("klaster_nama", { length: 100 }).notNull(),
+    kunci: varchar("kunci", { length: 20 }).notNull(), // e.g. "K1|110"
+    kombinasi: varchar("kombinasi", { length: 100 }).notNull(),
+    narasi: text("narasi").notNull(),
+    updated_at: timestamp("updated_at").defaultNow().onUpdateNow(),
+  },
+  (table) => [
+    index("idx_lg_level_kunci").on(table.level, table.kunci),
+  ]
+);
+
+// 15. Library Saran Pengembangan per Key Behavior (LIB_SARAN)
+export const libSaran = mysqlTable(
+  "lib_saran",
+  {
+    id: int("id").primaryKey().autoincrement(),
+    level: int("level").default(1).notNull(),
+    competency_id: int("competency_id")
+      .references(() => competencies.id, { onDelete: "cascade" })
+      .notNull(),
+    indicator_id: int("indicator_id").references(() => competencyIndicators.id, {
+      onDelete: "set null",
+    }),
+    kode_kb: varchar("kode_kb", { length: 20 }).notNull(), // e.g. "INT1.1"
+    deskripsi_kb: text("deskripsi_kb").notNull(),
+    saran_organisasi: text("saran_organisasi").notNull(),
+    saran_atasan: text("saran_atasan").notNull(),
+    saran_ybs: text("saran_ybs").notNull(),
+    tantangan_organisasi: text("tantangan_organisasi"),
+    tantangan_atasan: text("tantangan_atasan"),
+    tantangan_ybs: text("tantangan_ybs"),
+    jp: int("jp"),
+    updated_at: timestamp("updated_at").defaultNow().onUpdateNow(),
+  },
+  (table) => [
+    index("idx_ls_level_kode").on(table.level, table.kode_kb),
+  ]
 );

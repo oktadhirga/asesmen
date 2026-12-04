@@ -64,7 +64,21 @@ export interface SessionSubTest {
 
 export type ParticipantStatus = "TERDAFTAR" | "SEDANG_MENGERJAKAN" | "SELESAI";
 
-export type KategoriKelulusan = "MS" | "MMS" | "KMS";
+export type KategoriKelulusan =
+  | "OPTIMAL"
+  | "CUKUP_OPTIMAL"
+  | "KURANG_OPTIMAL"
+  | "MS"
+  | "MMS"
+  | "KMS"
+  | string;
+
+export type ModeJpm = "PROYEKSI" | "PENGISIAN_JABATAN";
+
+export const MODE_JPM_LABELS: Record<ModeJpm, string> = {
+  PROYEKSI: "Proyeksi (Optimal / Cukup Optimal / Kurang Optimal)",
+  PENGISIAN_JABATAN: "Pengisian Jabatan (MS / MMS / KMS)",
+};
 
 export interface User {
   id: number;
@@ -178,6 +192,7 @@ export interface Question {
   id: number;
   test_module_id?: number | null;
   competency_id?: number | null;
+  indicator_id?: number | null;
   jenis_tes?: JenisTes;
   tipe_soal?: TipeSoal;
   kategori_potensi?: string | null;
@@ -206,6 +221,7 @@ export interface AssessmentSession {
   target_jenjang_nama?: string | null;
   target_level?: number | null;
   tujuan_asesmen?: TujuanAsesmen;
+  mode_jpm?: ModeJpm;
   sub_tests?: SessionSubTest[];
   created_at: string;
   total_peserta?: number;
@@ -244,12 +260,43 @@ export interface RadarDimensionItem {
   id?: number;
   competency_id?: number;
   kode: string;
+  singkatan?: string;
   nama: string;
+  deskripsi?: string | null;
   kategori: KategoriKompetensi;
   skor: number;
   standar: number;
   gap: number;
   persentase_pemenuhan: number;
+  memenuhi?: boolean;
+  kb_pattern?: string;
+  n_memenuhi?: number;
+  total_kb?: number;
+  tingkat_t?: number;
+  indicator_scores?: number[];
+  narasi?: string | null;
+}
+
+export interface GambaranUmumItem {
+  klaster_kode: string;
+  klaster_nama: string;
+  kunci: string;
+  narasi: string | null;
+}
+
+export interface SaranPengembanganItem {
+  competency_id: number;
+  kode: string;
+  singkatan: string;
+  nama: string;
+  capaian: number;
+  memenuhi: boolean;
+  saran_organisasi: string[];
+  saran_atasan: string[];
+  saran_ybs: string[];
+  tantangan_organisasi: string[];
+  tantangan_atasan: string[];
+  tantangan_ybs: string[];
 }
 
 export interface ParticipantReport {
@@ -273,16 +320,25 @@ export interface ParticipantReport {
     kode_sesi: string;
     judul: string;
     durasi_menit: number;
+    tujuan_asesmen?: TujuanAsesmen;
+    mode_jpm?: ModeJpm;
+    target_jenjang?: string;
   };
+  mode_jpm?: ModeJpm;
   summary: {
     total_score: number;
+    total_capaian?: number;
+    total_standar?: number;
     max_possible_score: number;
     jpm_percentage: number;
+    mode_jpm?: ModeJpm;
     kategori_kelulusan: KategoriKelulusan;
     kategori_label: string;
     total_answered: number;
   };
   radar_chart: RadarDimensionItem[];
+  gambaran_umum?: GambaranUmumItem[];
+  saran_pengembangan?: SaranPengembanganItem[];
 }
 
 export interface ApiResponse<T = any> {
